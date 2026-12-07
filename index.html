@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bhumi – Society of Geography</title>
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDK (Compat Mode) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    
+    <style>
+        :root {
+            --forest: #030705;
+            --orange: #e88010;
+            --sepia: #f7f6f2;
+            --glass: rgba(3, 7, 5, 0.90);
+        }
+        body {
+            background: linear-gradient(rgba(3, 7, 5, 0.92), rgba(3, 7, 5, 0.92)), 
+                        url('https://images.unsplash.com/photo-1524661135-423995f22d0b');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: var(--sepia);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+        h1, h2, h3, h4, .cinzel { font-family: 'Cinzel', serif; }
+        .garamond { font-family: 'Cormorant Garamond', serif; }
+        
+        /* Glassmorphism */
+        .glass { 
+            background: var(--glass); 
+            backdrop-filter: blur(16px); 
+            border: 1px solid rgba(247, 246, 242, 0.08); 
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .glass-card:hover {
+            border-color: rgba(232, 128, 16, 0.4);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+        }
+        
+        /* Nav link Glow & Underline */
+        .nav-link {
+            position: relative;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -6px; left: 0;
+            width: 0; height: 2px;
+            background: var(--orange);
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px var(--orange);
+        }
+        .nav-link:hover::after, .nav-link.active::after { width: 100%; }
+        .nav-link:hover, .nav-link.active { 
+            color: var(--orange); 
+            text-shadow: 0 0 10px rgba(232, 128, 16, 0.6); 
+        }
+        
+        /* Buttons */
+        .btn-orange {
+            background: var(--orange);
+            color: white;
+            transition: all 0.3s ease;
+            border: 1px solid transparent;
+        }
+        .btn-orange:hover {
+            background: transparent;
+            border-color: var(--orange);
+            color: var(--orange);
+            box-shadow: 0 0 18px rgba(232, 128, 16, 0.5);
+        }
+
+        .monitor-frame {
+            border: 2px solid rgba(232, 128, 16, 0.3);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            border-radius: 12px;
+        }
+
+        /* Loader */
+        #loader {
+            position: fixed; inset: 0; background: var(--forest); z-index: 9999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 0.5s ease;
+        }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--forest); }
+        ::-webkit-scrollbar-thumb { background: var(--orange); border-radius: 10px; }
+        
+        /* Animation */
+        .page-view {
+            animation: fadeIn 0.4s ease-in-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .upload-preview {
+            width: 100%; height: 140px; object-fit: cover; border-radius: 8px; margin-top: 8px; display: none;
+            border: 2px dashed var(--orange);
+        }
+
+        /* Toast Container */
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+        .toast {
+            pointer-events: auto;
+            min-width: 260px;
+            max-width: 380px;
+            background: rgba(10, 15, 12, 0.95);
+            backdrop-filter: blur(12px);
+            border-left: 4px solid var(--orange);
+            padding: 12px 18px;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+            color: #f7f6f2;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            transition: all 0.3s ease;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Social Icon Hover Glow */
+        .social-link {
+            transition: all 0.3s ease;
+        }
+        .social-link:hover {
+            color: var(--orange);
+            transform: translateY(-3px) scale(1.1);
+            filter: drop-shadow(0 0 8px rgba(232, 128, 16, 0.6));
+        }
+    </style>
+</head>
+<body class="antialiased flex flex-col min-h-screen">
+
+    <!-- Toast Notifications Placeholder -->
+    <div id="toast-container"></div>
+
+    <!-- Screen Loader -->
+    <div id="loader">
+        <div class="text-5xl mb-4 animate-spin text-[#e88010]"><i class="fa-solid fa-earth-asia"></i></div>
+        <p class="cinzel tracking-[0.3em] text-sm uppercase text-sepia/80">Bhumi • Cartography of Knowledge</p>
+    </div>
+
+    <!-- Navigation Header -->
+    <header class="fixed top-0 w-full z-50 glass py-3.5 px-6">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            
+            <!-- Dynamic Brand Logo & Name -->
+            <div onclick="navigateTo('home')" class="flex items-center gap-3 cursor-pointer group">
+                <div id="navbar-logo-container">
+                    <div class="w-10 h-10 bg-[#e88010] rounded-full flex items-center justify-center text-white text-xl font-bold shadow-lg group-hover:scale-105 transition-transform">
+                        <i class="fa-solid fa-compass"></i>
+                    </div>
+                </div>
+                <span id="navbar-brand-name" class="cinzel text-xl tracking-wider font-bold text-white group-hover:text-[#e88010] transition-colors">BHUMI</span>
+            </div>
+            
+            <!-- Desktop Dynamic Tab Links -->
+            <nav class="hidden xl:flex gap-5 text-[11px] font-semibold tracking-widest uppercase">
+                <a onclick="navigateTo('home')" id="nav-home" class="nav-link active">Home</a>
+                <a onclick="navigateTo('monitor')" id="nav-monitor" class="nav-link">Monitor</a>
+                <a onclick="navigateTo('blogs')" id="nav-blogs" class="nav-link">Blogs</a>
+                <a onclick="navigateTo('quizzes')" id="nav-quizzes" class="nav-link">Quizzes</a>
+                <a onclick="navigateTo('polls')" id="nav-polls" class="nav-link">Polls</a>
+                <a onclick="navigateTo('gallery')" id="nav-gallery" class="nav-link">Gallery</a>
+                <a onclick="navigateTo('events')" id="nav-events" class="nav-link">Events</a>
+                <a onclick="navigateTo('resources')" id="nav-resources" class="nav-link">Resources</a>
+                <a onclick="navigateTo('council')" id="nav-council" class="nav-link">Council</a>
+                <a onclick="navigateTo('about')" id="nav-about" class="nav-link">About</a>
+            </nav>
+
+            <!-- User Auth & Mobile Hamburger Toggle -->
+            <div class="flex items-center gap-3">
+                <div id="auth-buttons">
+                    <button onclick="openModal('login-modal')" class="text-xs font-bold border border-[#e88010] text-[#e88010] px-5 py-2 rounded-full hover:bg-[#e88010] hover:text-white transition-all shadow-md">
+                        SIGN IN
+                    </button>
+                </div>
+                <button onclick="toggleMobileNav()" class="xl:hidden text-2xl text-white/80 hover:text-[#e88010] p-1.5 focus:outline-none ml-2">
+                    <i class="fa-solid fa-bars" id="mobile-nav-icon"></i>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Mobile Drawer Menu -->
+        <div id="mobile-menu" class="xl:hidden hidden pt-4 pb-2 border-t border-white/10 mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2 text-center text-[10px] uppercase font-bold tracking-wider">
+            <a onclick="navigateTo('home'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Home</a>
+            <a onclick="navigateTo('monitor'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Monitor</a>
+            <a onclick="navigateTo('blogs'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Blogs</a>
+            <a onclick="navigateTo('quizzes'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Quiz</a>
+            <a onclick="navigateTo('polls'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Polls</a>
+            <a onclick="navigateTo('gallery'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Gallery</a>
+            <a onclick="navigateTo('events'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Events</a>
+            <a onclick="navigateTo('resources'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5 text-[#e88010]">Resources</a>
+            <a onclick="navigateTo('council'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">Council</a>
+            <a onclick="navigateTo('about'); toggleMobileNav()" class="p-2 hover:text-[#e88010] rounded bg-white/5">About</a>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow pt-32 pb-20 px-4 max-w-7xl mx-auto w-full">
+        <!-- 1. HOME VIEW -->
+        <section id="page-home" class="page-view flex flex-col justify-center items-center text-center min-h-[75vh]">
+            <div class="bg-white/5 border border-white/10 px-5 py-1.5 rounded-full text-[10px] tracking-[0.3em] uppercase mb-8 text-[#e88010] shadow-sm" id="hero-badge">
+                ✦ DEPARTMENT STUDENT ACADEMIC COUNCIL
+            </div>
+            <h1 class="text-5xl md:text-8xl font-black mb-6 tracking-tight leading-none" id="hero-title">
+                BHUMI – SOCIETY<br><span class="text-[#e88010]">OF GEOGRAPHY</span>
+            </h1>
+            <p class="garamond text-2xl md:text-3xl text-sepia/85 max-w-3xl italic font-light mb-12" id="hero-slogan">
+                "Exploring the rhythmic heartbeat of our planet through science and spirit."
+            </p>
+            <div class="flex flex-wrap gap-4 justify-center">
+                <button onclick="navigateTo('monitor')" class="btn-orange px-8 py-3.5 rounded-full font-bold text-xs tracking-widest uppercase">
+                    Explore World Monitor <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+                <button onclick="navigateTo('resources')" class="glass px-8 py-3.5 rounded-full font-bold text-xs tracking-widest uppercase hover:bg-white/10 transition">
+                    Academic Repository
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. WORLD MONITOR VIEW -->
+        <section id="page-monitor" class="page-view hidden space-y-6">
+            <div class="text-center max-w-2xl mx-auto mb-10">
+                <h2 class="text-4xl font-bold mb-2">World Live Monitor</h2>
+                <p class="text-sepia/60 text-sm">Real-time interactive geospatial streaming and global activity visualization.</p>
+            </div>
+            <div class="relative group max-w-5xl mx-auto">
+                <div id="map-shield" class="absolute inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-10 transition-opacity rounded-xl">
+                    <button onclick="toggleMapControls()" class="btn-orange px-8 py-3.5 rounded-lg font-bold text-xs tracking-widest uppercase shadow-xl">
+                        <i class="fa-solid fa-hand-pointer mr-2"></i> Enable Interactive Map Controls
+                    </button>
+                </div>
+                <iframe id="world-frame" src="https://world-monitor.com/" class="w-full h-[650px] monitor-frame pointer-events-none" allow="geolocation; microphone; camera; midi; vr; accelerometer; gyroscope; payment; ambient-light-sensor; encrypted-media; usb"></iframe>
+            </div>
+        </section>
+
+        <!-- 3. BLOGS VIEW -->
+        <section id="page-blogs" class="page-view hidden space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-white/10 pb-6">
+                <div>
+                    <h2 class="text-4xl font-bold">Academic Journal & Blogs</h2>
+                    <p class="text-sepia/60 text-sm mt-1">Research papers, geographical essays, and field notes by students & faculty.</p>
+                </div>
+                <button id="add-blog-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('blog-modal')">
+                    <i class="fa-solid fa-plus mr-1"></i> New Publication
+                </button>
+            </div>
+            <div id="blogs-container" class="grid md:grid-cols-3 gap-8"></div>
+        </section>
+
+        <!-- 4. QUIZZES VIEW -->
+        <section id="page-quizzes" class="page-view hidden space-y-8">
+            <div class="flex justify-between items-end border-b border-white/10 pb-6">
+                <div>
+                    <h2 class="text-4xl font-bold mb-1">Interactive Geography Quizzes</h2>
+                    <p class="text-sepia/60 text-sm">Test your academic cartography and geographic analytical skills.</p>
+                </div>
+                <button id="add-quiz-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('quiz-modal')">
+                    <i class="fa-solid fa-plus mr-1"></i> Create Quiz
+                </button>
+            </div>
+            <div id="quiz-container" class="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto"></div>
+        </section>
+
+        <!-- 5. POLLS VIEW -->
+        <section id="page-polls" class="page-view hidden space-y-8">
+            <div class="flex justify-between items-end border-b border-white/10 pb-6">
+                <div>
+                    <h2 class="text-4xl font-bold mb-1">Academic & Opinion Polls</h2>
+                    <p class="text-sepia/60 text-sm">Participate in department votes, geographic debates, and student surveys.</p>
+                </div>
+                <button id="add-poll-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('poll-modal')">
+                    <i class="fa-solid fa-plus mr-1"></i> Create Poll
+                </button>
+            </div>
+            <div id="polls-container" class="max-w-2xl mx-auto space-y-6"></div>
+        </section>
+
+        <!-- 6. GALLERY VIEW -->
+        <section id="page-gallery" class="page-view hidden space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-white/10 pb-6">
+                <div>
+                    <h2 class="text-4xl font-bold">Visual Expeditions</h2>
+                    <p class="text-sepia/60 text-sm mt-1">Field trips, excursion photography, and map archives.</p>
+                </div>
+                <button id="add-gallery-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('gallery-modal')">
+                    <i class="fa-solid fa-upload mr-1"></i> Upload From Device
+                </button>
+            </div>
+            <div id="gallery-container" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+        </section>
+
+        <!-- 7. EVENTS VIEW -->
+        <section id="page-events" class="page-view hidden space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-white/10 pb-6">
+                <div>
+                    <h2 class="text-4xl font-bold">Upcoming Expeditions & Seminars</h2>
+                    <p class="text-sepia/60 text-sm mt-1">Workshops, field research journeys, and department events.</p>
+                </div>
+                <button id="add-event-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('event-modal')">
+                    <i class="fa-solid fa-calendar-plus mr-1"></i> Schedule Event
+                </button>
+            </div>
+            <div id="events-container" class="space-y-6 max-w-4xl mx-auto"></div>
+        </section>
+
+        <!-- 8. RESOURCES VIEW (NEXT TO EVENTS) -->
+        <section id="page-resources" class="page-view hidden space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-white/10 pb-6">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="text-xs text-[#e88010] font-bold tracking-widest uppercase">Academic Repository</span>
+                        <span class="bg-white/10 text-[10px] px-2 py-0.5 rounded text-white/80">PDFs, Datasets & Notes</span>
+                    </div>
+                    <h2 class="text-4xl font-bold">Educational Resources</h2>
+                    <p class="text-sepia/60 text-sm mt-1">Curated syllabi, cartography manuals, GIS datasets, and study drives for students.</p>
+                </div>
+                <button id="add-resource-btn" class="hidden btn-orange px-5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider" onclick="openModal('resource-modal')">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Upload Resource
+                </button>
+            </div>
+            <div id="resources-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </section>
+
+        <!-- 9. CORE MEMBERS VIEW -->
+        <section id="page-council" class="page-view hidden space-y-16">
+            <div class="text-center max-w-xl mx-auto">
+                <h2 class="text-4xl font-bold mb-2" id="council-heading">Core Council</h2>
+                <p class="text-sepia/60 text-sm">Dedicated faculty mentors and student leaders driving the Bhumi society.</p>
+            </div>
+            <div class="glass-card p-10">
+                <h3 class="text-lg text-[#e88010] mb-8 cinzel tracking-widest text-center uppercase font-bold border-b border-white/10 pb-4 inline-block mx-auto flex justify-center">Faculty Mentors</h3>
+                <div id="faculty-container" class="flex flex-wrap justify-center gap-12 mt-8"></div>
+            </div>
+            <div class="glass-card p-10 mt-10">
+                <h3 class="text-lg text-[#e88010] mb-8 cinzel tracking-widest text-center uppercase font-bold border-b border-white/10 pb-4 inline-block mx-auto flex justify-center">Student Council Representatives</h3>
+                <div id="student-council-container" class="flex flex-wrap justify-center gap-12 mt-8"></div>
+            </div>
+        </section>
+
+        <!-- 10. ABOUT VIEW -->
+        <section id="page-about" class="page-view hidden grid md:grid-cols-2 gap-12 items-center">
+            <div class="space-y-6">
+                <span class="text-[#e88010] font-bold text-xs tracking-widest uppercase"><i class="fa-solid fa-book-open mr-2"></i> Academic Genesis</span>
+                <h2 class="text-4xl font-bold mb-4">About Bhumi Society</h2>
+                <div class="glass-card p-6 border-l-4 border-l-[#e88010]">
+                    <p class="text-sepia/80 leading-relaxed text-sm md:text-base text-justify" id="about-text">
+                        Loading academic history...
+                    </p>
+                </div>
+                <div class="grid grid-cols-2 gap-6 pt-4 border-t border-white/10 mt-6">
+                    <div class="bg-black/30 p-5 rounded-xl border border-white/5">
+                        <h4 class="text-[#e88010] cinzel mb-3 font-bold text-sm tracking-widest uppercase">Our Mission</h4>
+                        <p class="text-xs text-sepia/70 leading-relaxed" id="mission-text">...</p>
+                    </div>
+                    <div class="bg-black/30 p-5 rounded-xl border border-white/5">
+                        <h4 class="text-[#e88010] cinzel mb-3 font-bold text-sm tracking-widest uppercase">Our Vision</h4>
+                        <p class="text-xs text-sepia/70 leading-relaxed" id="vision-text">...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-center relative">
+                <div class="absolute inset-0 bg-[#e88010] blur-[100px] opacity-20 rounded-full"></div>
+                <img id="about-img" src="https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1" class="w-full h-[500px] object-cover rounded-xl shadow-2xl border-4 border-white/10 relative z-10" alt="Vintage World Map">
+            </div>
+        </section>
+    </main>
+
+    <!-- UNIVERSAL SOCIAL MEDIA & CONTACT FOOTER -->
+    <footer class="glass border-t border-white/10 py-10 text-xs text-sepia/60 mt-auto">
+        <div class="max-w-7xl mx-auto px-6 space-y-8">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-6 border-b border-white/10 pb-8">
+                <div class="text-center md:text-left">
+                    <div class="flex items-center justify-center md:justify-start gap-2.5 mb-2">
+                        <i class="fa-solid fa-compass text-[#e88010] text-lg"></i>
+                        <span class="cinzel text-lg font-bold tracking-wider text-white" id="footer-brand-title">BHUMI</span>
+                    </div>
+                    <p class="text-xs text-sepia/60 max-w-sm">Department of Geography • Fostering geospatial inquiry, exploration, and ecological consciousness.</p>
+                </div>
+                
+                <!-- Universal Social Media Links -->
+                <div class="flex flex-col items-center md:items-end gap-3">
+                    <span class="text-[10px] font-bold tracking-widest uppercase text-[#e88010]">Connect With Bhumi Society</span>
+                    <div class="flex items-center gap-5 text-xl" id="social-links-container">
+                        <a id="link-instagram" href="#" target="_blank" class="social-link" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
+                        <a id="link-linkedin" href="#" target="_blank" class="social-link" title="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a>
+                        <a id="link-youtube" href="#" target="_blank" class="social-link" title="YouTube"><i class="fa-brands fa-youtube"></i></a>
+                        <a id="link-twitter" href="#" target="_blank" class="social-link" title="X (Twitter)"><i class="fa-brands fa-x-twitter"></i></a>
+                        <a id="link-whatsapp" href="#" target="_blank" class="social-link" title="WhatsApp Channel / Group"><i class="fa-brands fa-whatsapp"></i></a>
+                        <a id="link-email" href="mailto:society.bhumi@gmail.com" class="social-link" title="Official Mail"><i class="fa-solid fa-envelope"></i></a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4 text-[11px]">
+                <p>© <span id="year"></span> Bhumi – Society of Geography. All Rights Reserved.</p>
+                <div class="flex flex-wrap gap-5 uppercase tracking-wider font-semibold text-sepia/50">
+                    <a onclick="navigateTo('home')" class="hover:text-[#e88010] cursor-pointer">Home</a>
+                    <a onclick="navigateTo('monitor')" class="hover:text-[#e88010] cursor-pointer">Monitor</a>
+                    <a onclick="navigateTo('resources')" class="hover:text-[#e88010] cursor-pointer">Resources</a>
+                    <a onclick="navigateTo('events')" class="hover:text-[#e88010] cursor-pointer">Events</a>
+                    <a onclick="navigateTo('about')" class="hover:text-[#e88010] cursor-pointer">About Us</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- MODAL 1: MINIMAL SIGN IN -->
+    <div id="login-modal" class="fixed inset-0 bg-black/80 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-md relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('login-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-1 text-center">Account Access</h3>
+            <p class="text-xs text-sepia/60 text-center mb-6">Enter Super Admin, Core Member, or Student credentials</p>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-[11px] mb-1 font-semibold text-sepia/70">Email Address</label>
+                    <input type="email" id="login-email" placeholder="student@university.edu" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                </div>
+                <div>
+                    <label class="block text-[11px] mb-1 font-semibold text-sepia/70">Password</label>
+                    <input type="password" id="login-pass" placeholder="••••••••" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                </div>
+                <button onclick="handleLogin()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest mt-2">AUTHENTICATE</button>
+            </div>
+            <p id="login-error" class="text-red-400 text-xs mt-3 text-center hidden"></p>
+            
+            <div class="mt-6 pt-4 border-t border-white/10 text-center">
+                <p class="text-xs text-sepia/60">New Student? <button onclick="closeModal('login-modal'); openModal('signup-modal')" class="text-[#e88010] underline font-bold">Register Profile</button></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: EXTENDED 7-FIELD STUDENT REGISTRATION -->
+    <div id="signup-modal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass p-8 rounded-2xl w-full max-w-lg my-8 relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('signup-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-1 text-center">Student Academic Profile</h3>
+            <p class="text-xs text-sepia/60 text-center mb-6">Join Bhumi Society to participate in research polls, quizzes, and resources</p>
+            
+            <form onsubmit="event.preventDefault(); handleStudentSignUp();" class="space-y-3.5">
+                <!-- 1. Full Name -->
+                <div>
+                    <label class="block text-[11px] mb-1 font-semibold text-sepia/70">1. Full Name *</label>
+                    <input type="text" id="signup-name" required placeholder="e.g. Yash Vardhan" class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                </div>
+
+                <!-- 2. Email ID & 3. Password -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] mb-1 font-semibold text-sepia/70">2. Email ID *</label>
+                        <input type="email" id="signup-email" required placeholder="yash@university.edu" class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] mb-1 font-semibold text-sepia/70">3. Password *</label>
+                        <input type="password" id="signup-pass" required placeholder="Min 6 characters" class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                    </div>
+                </div>
+
+                <!-- 4. Contact Number (WhatsApp) -->
+                <div>
+                    <label class="block text-[11px] mb-1 font-semibold text-sepia/70">4. Contact Number (WhatsApp) *</label>
+                    <input type="tel" id="signup-phone" required placeholder="+91 9876543210" class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                </div>
+
+                <!-- 5. Department & Roll Number -->
+                <div>
+                    <label class="block text-[11px] mb-1 font-semibold text-sepia/70">5. Department & College Roll Number *</label>
+                    <input type="text" id="signup-roll" required placeholder="e.g. Geography / 2024-GEO-042" class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                </div>
+
+                <!-- 6. Course & 7. Academic Year -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] mb-1 font-semibold text-sepia/70">6. Course *</label>
+                        <input type="text" id="signup-course" required placeholder="B.A. (Hons) Geography / B.Sc." class="w-full bg-white/5 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] mb-1 font-semibold text-sepia/70">7. Academic Year *</label>
+                        <select id="signup-year" required class="w-full bg-black/70 border border-white/10 p-2.5 rounded-lg text-sm focus:outline-none focus:border-[#e88010] text-sepia">
+                            <option value="">Select Year</option>
+                            <option value="11th">11th Standard</option>
+                            <option value="12th">12th Standard</option>
+                            <option value="1st Year">1st Year (UG)</option>
+                            <option value="2nd Year">2nd Year (UG)</option>
+                            <option value="3rd Year">3rd Year (UG)</option>
+                            <option value="Postgraduate/Alumni">Postgraduate / Research</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest mt-3">REGISTER ACADEMIC ACCOUNT</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: ACADEMIC RESOURCE UPLOAD -->
+    <div id="resource-modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-lg relative">
+            <button onclick="closeModal('resource-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-1">Upload Academic Resource</h3>
+            <p class="text-xs text-sepia/60 mb-6">Share lecture notes, GIS maps, syllabus manuals, or research papers</p>
+            
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold mb-1 opacity-70">Resource Title *</label>
+                    <input type="text" id="res-title" placeholder="e.g. Geomorphology Physical Systems Handbook" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                </div>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 opacity-70">Discipline / Category *</label>
+                        <select id="res-cat" class="w-full bg-black/70 border border-white/10 p-3 rounded-lg text-sm text-sepia">
+                            <option value="GIS & Remote Sensing">GIS & Remote Sensing</option>
+                            <option value="Physical Geography">Physical Geography</option>
+                            <option value="Human & Economic Geography">Human & Economic Geography</option>
+                            <option value="Cartography & Maps">Cartography & Maps</option>
+                            <option value="Syllabus & Past Papers">Syllabus & Past Papers</option>
+                            <option value="Research Papers">Research Papers</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 opacity-70">Resource Format</label>
+                        <select id="res-format" class="w-full bg-black/70 border border-white/10 p-3 rounded-lg text-sm text-sepia">
+                            <option value="PDF Document">PDF Document</option>
+                            <option value="Google Drive Folder">Google Drive Folder</option>
+                            <option value="GIS Shapefile/Dataset">GIS Shapefile/Dataset</option>
+                            <option value="Lecture Slides (PPT)">Lecture Slides (PPT)</option>
+                            <option value="External Research Link">External Link</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold mb-1 opacity-70">Direct Download or Drive URL *</label>
+                    <input type="url" id="res-link" placeholder="https://drive.google.com/... or https://..." class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold mb-1 opacity-70">Description / Abstract</label>
+                    <textarea id="res-desc" placeholder="Brief outline of syllabus covered, author, or research background..." class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm h-24"></textarea>
+                </div>
+
+                <button onclick="submitResource()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest mt-2">PUBLISH RESOURCE</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: POLL CREATION -->
+    <div id="poll-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-md relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('poll-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-4">Create New Poll</h3>
+            <div class="space-y-3">
+                <input type="text" id="poll-question" placeholder="Poll Question" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <input type="text" id="poll-opt1" placeholder="Option 1" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <input type="text" id="poll-opt2" placeholder="Option 2" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <input type="text" id="poll-opt3" placeholder="Option 3 (Optional)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <input type="text" id="poll-opt4" placeholder="Option 4 (Optional)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <button onclick="submitPoll()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest mt-2">PUBLISH POLL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: ADVANCED QUIZ BUILDER -->
+    <div id="quiz-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('quiz-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-2">Create Interactive Quiz</h3>
+            <p class="text-xs text-sepia/60 mb-6">Add questions with 4 choices and mark the correct choice index.</p>
+            
+            <div class="space-y-4">
+                <input type="text" id="quiz-title" placeholder="Quiz Title (e.g. Geomorphology Masters)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm">
+                <textarea id="quiz-desc" placeholder="Quiz Overview & Instructions" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm h-20"></textarea>
+                
+                <div class="border-t border-white/10 pt-4">
+                    <div class="flex justify-between items-center mb-3">
+                        <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Quiz Questions</h4>
+                        <button type="button" onclick="addQuizQuestionField()" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded text-white font-semibold">
+                            + Add Question
+                        </button>
+                    </div>
+                    <div id="quiz-questions-list" class="space-y-4"></div>
+                </div>
+
+                <button onclick="submitQuiz()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest mt-4">PUBLISH INTERACTIVE QUIZ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 6: QUIZ RUNNER / PLAYER -->
+    <div id="quiz-runner-modal" class="fixed inset-0 bg-black/95 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-2xl relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('quiz-runner-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <div id="quiz-runner-content"></div>
+        </div>
+    </div>
+
+    <!-- MODAL 7: BLOG READER (FULL ARTICLE VIEW) -->
+    <div id="blog-reader-modal" class="fixed inset-0 bg-black/95 backdrop-blur-md z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-6 md:p-10 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto relative border border-white/10 shadow-2xl">
+            <button onclick="closeModal('blog-reader-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white text-xl"><i class="fa-solid fa-times"></i></button>
+            <div id="blog-reader-body" class="space-y-6"></div>
+        </div>
+    </div>
+
+    <!-- MODAL 8: GALLERY LIGHTBOX -->
+    <div id="lightbox-modal" class="fixed inset-0 bg-black/95 backdrop-blur-xl z-[120] hidden flex items-center justify-center p-4" onclick="closeModal('lightbox-modal')">
+        <button class="absolute top-6 right-6 text-white text-3xl hover:text-[#e88010] z-20"><i class="fa-solid fa-times"></i></button>
+        <div class="max-w-4xl max-h-[85vh] flex flex-col items-center" onclick="event.stopPropagation()">
+            <img id="lightbox-img" src="" class="max-h-[75vh] w-auto max-w-full rounded-lg shadow-2xl object-contain border border-white/10">
+            <p id="lightbox-caption" class="mt-4 text-sm font-semibold tracking-wider text-center text-sepia/80"></p>
+        </div>
+    </div>
+
+    <!-- MODAL 9: BLOG PUBLISH -->
+    <div id="blog-modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-xl relative">
+            <button onclick="closeModal('blog-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-6">Publish New Blog</h3>
+            <input type="text" id="blog-title" placeholder="Blog Title" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <input type="text" id="blog-author" placeholder="Author Name" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <textarea id="blog-content" placeholder="Write full article content..." class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm h-36 mb-4"></textarea>
+            <label class="block text-xs font-semibold mb-1 text-sepia/70">Cover Image (Gallery):</label>
+            <input type="file" id="blog-file" accept="image/*" class="w-full text-xs text-sepia/60 mb-2 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:bg-[#e88010] file:text-white cursor-pointer" onchange="previewImage(this, 'blog-preview')">
+            <img id="blog-preview" class="upload-preview mb-4">
+            <button onclick="submitBlog()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest">PUBLISH ARTICLE</button>
+        </div>
+    </div>
+
+    <!-- MODAL 10: GALLERY UPLOAD -->
+    <div id="gallery-modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-md relative">
+            <button onclick="closeModal('gallery-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-6">Upload to Gallery</h3>
+            <input type="text" id="gal-caption" placeholder="Photo Caption" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <label class="block text-xs font-semibold mb-1 text-sepia/70">Select Photo:</label>
+            <input type="file" id="gal-file" accept="image/*" class="w-full text-xs text-sepia/60 mb-2 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:bg-[#e88010] file:text-white cursor-pointer" onchange="previewImage(this, 'gal-preview')">
+            <img id="gal-preview" class="upload-preview mb-4">
+            <button onclick="submitGallery()" id="gal-submit-btn" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest">UPLOAD PHOTO</button>
+        </div>
+    </div>
+
+    <!-- MODAL 11: EVENT SCHEDULE -->
+    <div id="event-modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-2xl w-full max-w-md relative">
+            <button onclick="closeModal('event-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
+            <h3 class="text-2xl font-bold cinzel mb-6">Schedule Event</h3>
+            <input type="text" id="evt-title" placeholder="Event Title" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <input type="date" id="evt-date" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4 text-sepia">
+            <input type="text" id="evt-loc" placeholder="Venue / Location" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <textarea id="evt-desc" placeholder="Event Details" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm h-24 mb-4"></textarea>
+            <input type="url" id="evt-gform" placeholder="Google Form URL (Optional)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <button onclick="submitEvent()" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest">CREATE EVENT</button>
+        </div>
+    </div>
+
+    <!-- SUPER ADMIN DASHBOARD / COMMAND CENTER -->
+    <div id="admin-dashboard" class="fixed inset-0 bg-[#020403] z-[100] hidden overflow-y-auto p-6 md:p-10">
+        <div class="max-w-7xl mx-auto space-y-10">
+            
+            <div class="flex justify-between items-center border-b border-white/10 pb-6 sticky top-0 bg-[#020403] z-10 pt-4">
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold cinzel text-white">Command Center</h1>
+                    <span class="text-xs text-[#e88010] tracking-widest font-bold uppercase"><i class="fa-solid fa-bolt mr-1"></i> Super Admin Control Panel</span>
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="saveSiteConfig()" id="save-btn-top" class="btn-orange px-6 py-2.5 rounded-lg text-xs font-bold uppercase tracking-widest shadow-lg">
+                        <i class="fa-solid fa-floppy-disk mr-2"></i> Save All Changes
+                    </button>
+                    <button onclick="closeModal('admin-dashboard')" class="bg-white/10 hover:bg-white/20 px-6 py-2.5 rounded-lg text-xs font-bold uppercase tracking-widest">
+                        <i class="fa-solid fa-xmark mr-1"></i> Exit
+                    </button>
+                </div>
+            </div>
+
+            <!-- SECTION 1: RESTRICTED STUDENT DIRECTORY & 1-CLICK EXPORT -->
+            <div class="glass-card p-8 space-y-6 border border-[#e88010]/40 shadow-2xl">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-4">
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase"><i class="fa-solid fa-user-graduate mr-2"></i> 1. Registered Student Directory (Restricted)</h3>
+                            <span id="admin-student-count-badge" class="bg-[#e88010]/20 text-[#e88010] border border-[#e88010]/40 text-xs px-2.5 py-0.5 rounded-full font-bold">0 Registered Students</span>
+                        </div>
+                        <p class="text-xs text-sepia/60 mt-1">Confidential academic roster. Access restricted to Super Admin only.</p>
+                    </div>
+                    <button onclick="exportStudentsToCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-lg font-bold text-xs uppercase tracking-widest transition flex items-center gap-2 shadow-lg">
+                        <i class="fa-solid fa-file-excel text-sm"></i> Export to Excel (CSV)
+                    </button>
+                </div>
+
+                <!-- Student Table Container -->
+                <div class="overflow-x-auto rounded-lg border border-white/10 max-h-96 overflow-y-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-black/80 text-[#e88010] uppercase tracking-wider sticky top-0 border-b border-white/10 text-[10px]">
+                            <tr>
+                                <th class="p-3.5">Name</th>
+                                <th class="p-3.5">Email</th>
+                                <th class="p-3.5">WhatsApp / Phone</th>
+                                <th class="p-3.5">Dept & Roll No</th>
+                                <th class="p-3.5">Course</th>
+                                <th class="p-3.5">Academic Year</th>
+                                <th class="p-3.5 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-student-tbody" class="divide-y divide-white/5 bg-black/40 text-sepia/85">
+                            <tr><td colspan="7" class="p-6 text-center text-sepia/40">Loading registered student profiles...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SECTION 2: UNIVERSAL SOCIAL MEDIA LINKS -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-share-nodes mr-2"></i> 2. Universal Social Media & Contact Links (Footer)</h3>
+                <p class="text-xs text-sepia/60">Configure public URLs shown across the persistent site footer.</p>
+                <div class="grid md:grid-cols-3 gap-6 text-xs">
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-brands fa-instagram text-[#e88010] mr-1"></i> Instagram URL</label>
+                        <input id="cms-social-instagram" type="url" placeholder="https://instagram.com/..." class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-brands fa-linkedin-in text-[#e88010] mr-1"></i> LinkedIn URL</label>
+                        <input id="cms-social-linkedin" type="url" placeholder="https://linkedin.com/company/..." class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-brands fa-youtube text-[#e88010] mr-1"></i> YouTube Channel</label>
+                        <input id="cms-social-youtube" type="url" placeholder="https://youtube.com/@..." class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-brands fa-x-twitter text-[#e88010] mr-1"></i> X (Twitter) URL</label>
+                        <input id="cms-social-twitter" type="url" placeholder="https://x.com/..." class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-brands fa-whatsapp text-[#e88010] mr-1"></i> WhatsApp Group / Channel URL</label>
+                        <input id="cms-social-whatsapp" type="url" placeholder="https://chat.whatsapp.com/..." class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1 opacity-70"><i class="fa-solid fa-envelope text-[#e88010] mr-1"></i> Contact Email</label>
+                        <input id="cms-social-email" type="email" placeholder="society.bhumi@gmail.com" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg outline-none focus:border-[#e88010]">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 3: NAVBAR & BRANDING -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-bars mr-2"></i> 3. Navbar & Branding Settings</h3>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div>
+                        <label class="block text-xs mb-2 opacity-70">Society Brand Name (Navbar Text)</label>
+                        <input id="cms-site-name" type="text" placeholder="e.g. BHUMI" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm focus:border-[#e88010] outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs mb-2 font-bold">Navbar Logo Image (Upload from Gallery):</label>
+                        <input type="file" id="cms-logo-file" accept="image/*" class="w-full text-xs text-sepia/60 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#e88010] file:text-white cursor-pointer" onchange="previewImage(this, 'logo-preview')">
+                        <img id="logo-preview" class="upload-preview">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 4: HOME PAGE -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-house mr-2"></i> 4. Home Page Settings</h3>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs mb-2 opacity-70">Top Pill Badge</label>
+                            <input id="cms-hero-badge" type="text" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm focus:border-[#e88010] outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs mb-2 opacity-70">Main Title (HTML allowed)</label>
+                            <input id="cms-hero-title" type="text" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm focus:border-[#e88010] outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs mb-2 opacity-70">Hero Slogan / Quote</label>
+                        <textarea id="cms-hero-slogan" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm h-[115px] focus:border-[#e88010] outline-none"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 5: ABOUT PAGE -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-book-open mr-2"></i> 5. About Page Settings</h3>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs mb-2 opacity-70">About Society History</label>
+                            <textarea id="cms-about-text" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm h-32 focus:border-[#e88010] outline-none"></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs mb-2 opacity-70">Mission Statement</label>
+                                <textarea id="cms-mission" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm h-24 focus:border-[#e88010] outline-none"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs mb-2 opacity-70">Vision Statement</label>
+                                <textarea id="cms-vision" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm h-24 focus:border-[#e88010] outline-none"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs mb-2 font-bold">About Image (Upload Vintage Map):</label>
+                        <input type="file" id="cms-about-file" accept="image/*" class="w-full text-xs text-sepia/60 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#e88010] file:text-white cursor-pointer" onchange="previewImage(this, 'about-preview')">
+                        <img id="about-preview" class="upload-preview !h-[200px]">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 6: LIVE CONTENT MANAGERS (BLOGS, GALLERY, EVENTS, RESOURCES, POLLS, QUIZZES) -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-list-check mr-2"></i> 6. Live Content Manager</h3>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Resources Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Resources</h4>
+                            <button onclick="openModal('resource-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Resource</button>
+                        </div>
+                        <div id="admin-resource-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- Blogs Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Blogs</h4>
+                            <button onclick="openModal('blog-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Blog</button>
+                        </div>
+                        <div id="admin-blog-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- Gallery Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Gallery Photos</h4>
+                            <button onclick="openModal('gallery-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Photo</button>
+                        </div>
+                        <div id="admin-gallery-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- Events Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Events</h4>
+                            <button onclick="openModal('event-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Event</button>
+                        </div>
+                        <div id="admin-event-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- Polls Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Polls</h4>
+                            <button onclick="openModal('poll-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Poll</button>
+                        </div>
+                        <div id="admin-poll-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                    <!-- Quizzes Manager -->
+                    <div class="bg-black/40 p-5 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest text-[#e88010]">Quizzes</h4>
+                            <button onclick="openModal('quiz-modal')" class="btn-orange text-[10px] px-2.5 py-1 rounded">+ Add Quiz</button>
+                        </div>
+                        <div id="admin-quiz-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 7: COUNCIL MANAGEMENT -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-users mr-2"></i> 7. Council Management</h3>
+                <div class="mb-6">
+                    <label class="block text-xs mb-2 opacity-70">Council Year Heading</label>
+                    <input id="cms-council-year" type="text" placeholder="e.g. Core Council 2024-25" class="w-full md:w-1/2 bg-black/60 border border-white/10 p-3 rounded-lg text-sm focus:border-[#e88010] outline-none">
+                </div>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-black/40 p-6 rounded-xl border border-white/5 space-y-4">
+                        <h4 class="text-xs font-bold uppercase tracking-widest mb-4">Add Faculty / Student Member</h4>
+                        <select id="mem-role" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm outline-none">
+                            <option value="faculty">Faculty Mentor</option>
+                            <option value="council">Student Council Member</option>
+                        </select>
+                        <input id="mem-name" type="text" placeholder="Full Name" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm outline-none">
+                        <input id="mem-pos" type="text" placeholder="Designation (e.g. President)" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm outline-none">
+                        <div>
+                            <label class="block text-xs mb-2 opacity-70">Member Photo (Gallery):</label>
+                            <input type="file" id="mem-file" accept="image/*" class="w-full text-xs text-sepia/60 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-white file:text-black cursor-pointer" onchange="previewImage(this, 'mem-preview')">
+                            <img id="mem-preview" class="upload-preview">
+                        </div>
+                        <button onclick="addMember()" class="w-full bg-white text-black font-bold py-3 rounded-lg text-xs uppercase tracking-widest hover:bg-[#e88010] hover:text-white transition">ADD MEMBER TO ROSTER</button>
+                    </div>
+                    <div class="bg-black/40 p-6 rounded-xl border border-white/5">
+                        <h4 class="text-xs font-bold uppercase tracking-widest mb-4">Active Member Roster</h4>
+                        <div id="admin-member-list" class="space-y-2 max-h-[400px] overflow-y-auto pr-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 8: CORE AUTHENTICATION MANAGEMENT -->
+            <div class="glass-card p-8 space-y-6 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-shield-halved mr-2"></i> 8. Core Members Authentication</h3>
+                <p class="text-xs text-sepia/60">Generate ID and Password for your Core Members so they can log in to post Blogs, Resources, Gallery images, and Events.</p>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="space-y-4 bg-black/40 p-6 rounded-xl border border-white/5">
+                        <h4 class="text-xs font-bold uppercase tracking-widest">Authorize New Core Account</h4>
+                        <input id="new-core-email" type="email" placeholder="Core Member Email (e.g. yash@bhumi.com)" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm outline-none">
+                        <input id="new-core-pass" type="text" placeholder="Set Password" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm outline-none">
+                        <button onclick="addCoreAuth()" class="w-full bg-[#e88010] text-white font-bold py-3 rounded-lg text-xs uppercase tracking-widest">CREATE SECURE ACCOUNT</button>
+                    </div>
+                    <div class="bg-black/40 p-6 rounded-xl border border-white/5">
+                        <h4 class="text-xs font-bold uppercase tracking-widest mb-4">Authorized Core Accounts</h4>
+                        <div id="core-auth-list" class="space-y-2 max-h-48 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Final Save Button -->
+            <div class="flex justify-center pb-12 pt-6">
+                <button onclick="saveSiteConfig()" id="save-btn-bottom" class="btn-orange px-16 py-4 rounded-xl font-black text-sm uppercase tracking-widest shadow-2xl">
+                    <i class="fa-solid fa-floppy-disk mr-2"></i> PUBLISH ALL CHANGES GLOBALLY
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script>
+        // 1. Firebase Initialization
+        const firebaseConfig = {
+            apiKey: "AIzaSyDt6i_v__Gowh2N2MTiyWIlQPoaRZyPx4I",
+            authDomain: "bhumi-e9d05.firebaseapp.com",
+            projectId: "bhumi-e9d05",
+            storageBucket: "bhumi-e9d05.firebasestorage.app",
+            messagingSenderId: "649477281462",
+            appId: "1:649477281462:web:90994176718320cee6b817"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        let currentUser = JSON.parse(sessionStorage.getItem('bhumi_user')) || null;
+        
+        let blogsCache = {};
+        let quizzesCache = {};
+        let registeredStudentsList = []; // In-memory cache for 1-Click CSV export
+
+        // --- Fast Image Compressor ---
+        function compressImage(file, maxWidth = 800, maxHeight = 800, quality = 0.7) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > height) {
+                            if (width > maxWidth) {
+                                height = Math.round((height * maxWidth) / width);
+                                width = maxWidth;
+                            }
+                        } else {
+                            if (height > maxHeight) {
+                                width = Math.round((width * maxHeight) / height);
+                                height = maxHeight;
+                            }
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = (err) => reject(err);
+                };
+                reader.onerror = (err) => reject(err);
+            });
+        }
+
+        // --- Toast Alerts ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            let icon = 'fa-circle-info';
+            if (type === 'success') icon = 'fa-circle-check text-green-400';
+            else if (type === 'error') icon = 'fa-triangle-exclamation text-red-400';
+            else icon = 'fa-info text-[#e88010]';
+            
+            toast.innerHTML = `<i class="fa-solid ${icon} text-base"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // 2. Init & Routing
+        async function init() {
+            document.getElementById('year').innerText = new Date().getFullYear();
+            setupRouting();
+            setupRealtimeListeners();
+            checkAuth();
+            addQuizQuestionField();
+            
+            // KEYBOARD SHORTCUT: Ctrl + Shift + S to open Admin Panel
+            document.addEventListener('keydown', (e) => {
+                if (e.ctrlKey && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+                    if (currentUser && currentUser.role === 'SA') {
+                        e.preventDefault();
+                        openModal('admin-dashboard');
+                    }
+                }
+            });
+            setTimeout(() => {
+                const loader = document.getElementById('loader');
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
+            }, 800);
+        }
+
+        function navigateTo(pageId) {
+            document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+            const targetPage = document.getElementById(`page-${pageId}`);
+            if(targetPage) { 
+                targetPage.classList.remove('hidden'); 
+                window.scrollTo({ top: 0, behavior: 'smooth' }); 
+            }
+            const targetNav = document.getElementById(`nav-${pageId}`);
+            if(targetNav) targetNav.classList.add('active');
+            window.location.hash = pageId;
+        }
+
+        function toggleMobileNav() {
+            const menu = document.getElementById('mobile-menu');
+            const icon = document.getElementById('mobile-nav-icon');
+            menu.classList.toggle('hidden');
+            if(menu.classList.contains('hidden')) {
+                icon.className = 'fa-solid fa-bars';
+            } else {
+                icon.className = 'fa-solid fa-xmark text-[#e88010]';
+            }
+        }
+
+        function setupRouting() {
+            const hash = window.location.hash.replace('#', '');
+            if(hash && document.getElementById(`page-${hash}`)) navigateTo(hash);
+            else navigateTo('home');
+        }
+
+        // 3. Auth Logic (Minimal Sign In & 7-Field Registration)
+        async function handleLogin() {
+            const email = document.getElementById('login-email').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+            const err = document.getElementById('login-error');
+            
+            if(email === 'superadmin@bhumi.com' && pass === 'super@bhumi2026') {
+                saveSession(email, 'SA', 'Super Administrator'); 
+                return;
+            }
+            try {
+                const coreSnap = await db.collection('core_auth').where('email', '==', email).where('pass', '==', pass).get();
+                if(!coreSnap.empty) { 
+                    saveSession(email, 'CORE', 'Core Member'); 
+                    return; 
+                }
+                const stuSnap = await db.collection('students').where('email', '==', email).where('pass', '==', pass).get();
+                if(!stuSnap.empty) {
+                    const studentData = stuSnap.docs[0].data();
+                    saveSession(studentData.email, 'STUDENT', studentData.name);
+                    return;
+                }
+                err.innerText = "Invalid credentials. Please verify your email & password.";
+                err.classList.remove('hidden');
+            } catch (e) {
+                showToast("Authentication failed: " + e.message, 'error');
+            }
+        }
+
+        // Extended 7-Field Registration
+        async function handleStudentSignUp() {
+            const name = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim();
+            const pass = document.getElementById('signup-pass').value.trim();
+            const phone = document.getElementById('signup-phone').value.trim();
+            const deptRoll = document.getElementById('signup-roll').value.trim();
+            const course = document.getElementById('signup-course').value.trim();
+            const academicYear = document.getElementById('signup-year').value;
+
+            if(!name || !email || !pass || !phone || !deptRoll || !course || !academicYear) {
+                return showToast("Please complete all 7 academic fields.", 'error');
+            }
+            
+            try {
+                // Check if already registered
+                const checkDoc = await db.collection('students').where('email', '==', email).get();
+                if(!checkDoc.empty) {
+                    return showToast("A student with this Email is already registered.", 'error');
+                }
+
+                await db.collection('students').add({
+                    name,
+                    email,
+                    pass,
+                    phone,
+                    deptRoll,
+                    course,
+                    academicYear,
+                    createdAt: new Date()
+                });
+
+                closeModal('signup-modal');
+                saveSession(email, 'STUDENT', name);
+            } catch(e) {
+                showToast("Registration error: " + e.message, 'error');
+            }
+        }
+
+        function saveSession(email, role, name) {
+            currentUser = { email, role, name: name || email };
+            sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+            showToast(`Welcome, ${currentUser.name}!`, 'success');
+            setTimeout(() => location.reload(), 600);
+        }
+
+        function checkAuth() {
+            const btnDiv = document.getElementById('auth-buttons');
+            if(currentUser) {
+                btnDiv.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        ${currentUser.role === 'SA' ? `<button onclick="openModal('admin-dashboard')" class="text-[10px] font-bold border border-[#e88010] bg-[#e88010] text-white px-3.5 py-1.5 rounded-full shadow-lg hover:bg-transparent hover:text-[#e88010] transition-all" title="Shortcut: Ctrl+Shift+S">COMMAND</button>` : ''}
+                        <span class="text-[10px] font-semibold text-white/80 hidden sm:inline"><i class="fa-solid fa-user-circle text-[#e88010] mr-1"></i>${currentUser.name || currentUser.email}</span>
+                        <button onclick="logout()" class="text-[10px] text-sepia/60 hover:text-white uppercase tracking-widest font-semibold ml-1">LOGOUT</button>
+                    </div>
+                `;
+                if(currentUser.role === 'SA' || currentUser.role === 'CORE') {
+                    document.getElementById('add-blog-btn')?.classList.remove('hidden');
+                    document.getElementById('add-gallery-btn')?.classList.remove('hidden');
+                    document.getElementById('add-event-btn')?.classList.remove('hidden');
+                    document.getElementById('add-resource-btn')?.classList.remove('hidden');
+                    document.getElementById('add-poll-btn')?.classList.remove('hidden');
+                    document.getElementById('add-quiz-btn')?.classList.remove('hidden');
+                }
+            }
+        }
+
+        function logout() { 
+            sessionStorage.removeItem('bhumi_user'); 
+            showToast("Logged out successfully.", 'info');
+            setTimeout(() => location.reload(), 400); 
+        }
+
+        // 4. Real-time Firebase Sync
+        function setupRealtimeListeners() {
+            // Site Config & Universal Social Media Links
+            db.collection('site_config').doc('main').onSnapshot(doc => {
+                if(doc.exists) {
+                    const d = doc.data();
+                    if(d.siteName) {
+                        document.getElementById('navbar-brand-name').innerText = d.siteName;
+                        document.getElementById('footer-brand-title').innerText = d.siteName;
+                    }
+                    if(d.siteLogo) document.getElementById('navbar-logo-container').innerHTML = `<img src="${d.siteLogo}" class="w-10 h-10 rounded-full object-cover border border-[#e88010] shadow-lg group-hover:scale-105 transition-transform">`;
+                    if(d.heroBadge) document.getElementById('hero-badge').innerText = d.heroBadge;
+                    if(d.heroTitle) document.getElementById('hero-title').innerHTML = d.heroTitle;
+                    if(d.heroSlogan) document.getElementById('hero-slogan').innerText = d.heroSlogan;
+                    if(d.aboutText) document.getElementById('about-text').innerText = d.aboutText;
+                    if(d.mission) document.getElementById('mission-text').innerText = d.mission;
+                    if(d.vision) document.getElementById('vision-text').innerText = d.vision;
+                    if(d.aboutImg) document.getElementById('about-img').src = d.aboutImg;
+                    if(d.councilYear) document.getElementById('council-heading').innerText = d.councilYear;
+
+                    // Social Links Sync
+                    if(d.socialInstagram) document.getElementById('link-instagram').href = d.socialInstagram;
+                    if(d.socialLinkedin) document.getElementById('link-linkedin').href = d.socialLinkedin;
+                    if(d.socialYoutube) document.getElementById('link-youtube').href = d.socialYoutube;
+                    if(d.socialTwitter) document.getElementById('link-twitter').href = d.socialTwitter;
+                    if(d.socialWhatsapp) document.getElementById('link-whatsapp').href = d.socialWhatsapp;
+                    if(d.socialEmail) document.getElementById('link-email').href = `mailto:${d.socialEmail}`;
+                    
+                    // Prefill Admin Panel
+                    document.getElementById('cms-site-name').value = d.siteName || 'BHUMI';
+                    document.getElementById('cms-hero-badge').value = d.heroBadge || '';
+                    document.getElementById('cms-hero-title').value = d.heroTitle || '';
+                    document.getElementById('cms-hero-slogan').value = d.heroSlogan || '';
+                    document.getElementById('cms-about-text').value = d.aboutText || '';
+                    document.getElementById('cms-mission').value = d.mission || '';
+                    document.getElementById('cms-vision').value = d.vision || '';
+                    document.getElementById('cms-council-year').value = d.councilYear || '';
+
+                    document.getElementById('cms-social-instagram').value = d.socialInstagram || '';
+                    document.getElementById('cms-social-linkedin').value = d.socialLinkedin || '';
+                    document.getElementById('cms-social-youtube').value = d.socialYoutube || '';
+                    document.getElementById('cms-social-twitter').value = d.socialTwitter || '';
+                    document.getElementById('cms-social-whatsapp').value = d.socialWhatsapp || '';
+                    document.getElementById('cms-social-email').value = d.socialEmail || '';
+                }
+            });
+
+            // RESTRICTED STUDENT ROSTER SYNC (Super Admin Command Center)
+            db.collection('students').orderBy('createdAt', 'desc').onSnapshot(snap => {
+                const tbody = document.getElementById('admin-student-tbody');
+                const badge = document.getElementById('admin-student-count-badge');
+                registeredStudentsList = [];
+                tbody.innerHTML = '';
+                
+                badge.innerText = `${snap.size} Registered Students`;
+                if(snap.empty) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-sepia/40">No student registrations recorded yet.</td></tr>`;
+                    return;
+                }
+
+                snap.forEach(doc => {
+                    const s = doc.data();
+                    const id = doc.id;
+                    registeredStudentsList.push({ id, ...s });
+
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-white/5 transition">
+                            <td class="p-3.5 font-bold text-white whitespace-nowrap">${s.name || 'N/A'}</td>
+                            <td class="p-3.5 text-sepia/80 whitespace-nowrap">${s.email}</td>
+                            <td class="p-3.5 text-[#e88010] whitespace-nowrap">${s.phone || 'N/A'}</td>
+                            <td class="p-3.5 whitespace-nowrap">${s.deptRoll || 'N/A'}</td>
+                            <td class="p-3.5 whitespace-nowrap">${s.course || 'N/A'}</td>
+                            <td class="p-3.5 whitespace-nowrap"><span class="bg-white/10 px-2 py-0.5 rounded text-[10px] text-white">${s.academicYear || 'N/A'}</span></td>
+                            <td class="p-3.5 text-center">
+                                <button onclick="deleteStudentRecord('${id}')" class="text-red-400 hover:text-red-300 p-1" title="Delete Profile"><i class="fa-solid fa-trash"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            });
+
+            // Academic Resources Sync
+            db.collection('resources').orderBy('createdAt', 'desc').onSnapshot(snap => {
+                const container = document.getElementById('resources-container');
+                const adminList = document.getElementById('admin-resource-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+
+                if(snap.empty) {
+                    container.innerHTML = `<p class="text-sepia/50 text-sm col-span-3 text-center py-10">No educational resources published yet. Click 'Upload Resource' to contribute.</p>`;
+                }
+
+                snap.forEach(doc => {
+                    const r = doc.data();
+                    const id = doc.id;
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    
+                    container.innerHTML += `
+                        <div class="glass-card p-6 flex flex-col justify-between relative group border-t-2 border-t-[#e88010]">
+                            ${canDelete ? `<button onclick="deleteResource('${id}')" class="absolute top-3 right-3 text-red-400 hover:text-red-300 text-xs bg-red-600/20 hover:bg-red-600/40 w-7 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-3 pr-6">
+                                    <span class="text-[10px] uppercase font-bold tracking-widest text-[#e88010] bg-[#e88010]/15 border border-[#e88010]/30 px-2.5 py-0.5 rounded">${r.category || 'Geography'}</span>
+                                    <span class="text-[10px] text-sepia/40 font-mono">${r.format || 'Document'}</span>
+                                </div>
+                                <h3 class="text-xl font-bold mb-2 text-white group-hover:text-[#e88010] transition-colors">${r.title}</h3>
+                                <p class="text-xs text-sepia/70 line-clamp-3 leading-relaxed mb-6">${r.desc || 'Comprehensive department study material & reference repository.'}</p>
+                            </div>
+                            <div class="pt-4 border-t border-white/5 flex items-center justify-between">
+                                <span class="text-[10px] text-sepia/40">Shared by Academic Council</span>
+                                <a href="${r.link}" target="_blank" class="btn-orange px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 shadow-md">
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i> Access Link
+                                </a>
+                            </div>
+                        </div>
+                    `;
+
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2.5 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${r.title}</span>
+                            <button onclick="deleteResource('${id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Core Auth List (Admin Panel)
+            db.collection('core_auth').onSnapshot(snap => {
+                const list = document.getElementById('core-auth-list');
+                list.innerHTML = '';
+                snap.forEach(doc => {
+                    const c = doc.data();
+                    list.innerHTML += `<div class="flex justify-between items-center bg-black/40 p-3 rounded-lg border border-white/5 mb-2">
+                        <div><p class="text-xs font-bold text-[#e88010]">${c.email}</p><p class="text-[10px] opacity-70">Pass: ${c.pass}</p></div>
+                        <button onclick="deleteCoreAuth('${doc.id}')" class="text-red-400 hover:text-red-300 px-3"><i class="fa-solid fa-trash"></i></button>
+                    </div>`;
+                });
+            });
+
+            // Council Roster
+            db.collection('council').onSnapshot(snap => {
+                const facContainer = document.getElementById('faculty-container');
+                const stuContainer = document.getElementById('student-council-container');
+                const adminList = document.getElementById('admin-member-list');
+                facContainer.innerHTML = ''; stuContainer.innerHTML = ''; adminList.innerHTML = '';
+                snap.forEach(doc => {
+                    const m = doc.data();
+                    const card = `
+                        <div class="text-center group">
+                            <img src="${m.img}" class="w-32 h-32 object-cover rounded-full border-4 border-white/5 group-hover:border-[#e88010] transition-all mx-auto shadow-2xl">
+                            <h4 class="mt-4 font-bold text-sm text-white">${m.name}</h4>
+                            <p class="text-[10px] uppercase text-[#e88010] font-bold tracking-widest mt-1">${m.pos}</p>
+                        </div>
+                    `;
+                    if(m.role === 'faculty') facContainer.innerHTML += card; else stuContainer.innerHTML += card;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/40 p-3 rounded-lg border border-white/5 mb-2">
+                            <div><p class="text-xs font-bold text-white">${m.name}</p><span class="text-[9px] text-[#e88010] uppercase">${m.role} • ${m.pos}</span></div>
+                            <button onclick="deleteMember('${doc.id}')" class="text-red-400 hover:text-red-300 text-xs px-2 py-1"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Blogs Sync
+            db.collection('blogs').orderBy('createdAt', 'desc').onSnapshot(snap => {
+                const container = document.getElementById('blogs-container');
+                const adminList = document.getElementById('admin-blog-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+                blogsCache = {};
+                
+                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm col-span-3 text-center py-8">No blogs published yet.</p>`; }
+                
+                snap.forEach(doc => {
+                    const b = doc.data();
+                    const id = doc.id;
+                    blogsCache[id] = b;
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    
+                    container.innerHTML += `
+                        <div class="glass-card overflow-hidden flex flex-col relative group cursor-pointer" onclick="openBlogReader('${id}')">
+                            ${canDelete ? `<button onclick="event.stopPropagation(); deleteBlog('${id}')" class="absolute top-2 right-2 bg-red-600/80 hover:bg-red-600 text-white w-8 h-8 rounded-full z-10 flex items-center justify-center text-xs shadow-md"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            ${b.img ? `<img src="${b.img}" class="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-500">` : ''}
+                            <div class="p-6 flex-grow flex flex-col justify-between">
+                                <div>
+                                    <span class="text-[10px] text-[#e88010] font-bold tracking-widest uppercase block mb-1">By ${b.author || 'Academic Member'}</span>
+                                    <h3 class="text-xl font-bold mb-3">${b.title}</h3>
+                                    <p class="text-xs text-sepia/70 line-clamp-3 leading-relaxed">${b.content}</p>
+                                </div>
+                                <div class="mt-4 pt-4 border-t border-white/5 flex items-center justify-between">
+                                    <span class="text-xs text-[#e88010] font-bold group-hover:underline">Read Article <i class="fa-solid fa-arrow-right ml-1"></i></span>
+                                    <span class="text-[10px] text-sepia/40">${b.createdAt ? new Date(b.createdAt.toDate ? b.createdAt.toDate() : b.createdAt).toLocaleDateString() : ''}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2.5 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${b.title}</span>
+                            <button onclick="deleteBlog('${id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Gallery Sync
+            db.collection('gallery').orderBy('createdAt', 'desc').onSnapshot(snap => {
+                const container = document.getElementById('gallery-container');
+                const adminList = document.getElementById('admin-gallery-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm col-span-4 text-center py-8">No photos in gallery yet.</p>`; }
+                snap.forEach(doc => {
+                    const g = doc.data();
+                    const id = doc.id;
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    container.innerHTML += `
+                        <div class="aspect-square relative group overflow-hidden rounded-xl border border-white/10 shadow-lg cursor-pointer" onclick="openLightbox('${g.url}', '${encodeURIComponent(g.caption || '')}')">
+                            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGallery('${id}')" class="absolute top-2 right-2 bg-red-600/80 hover:bg-red-600 text-white w-7 h-7 rounded-full z-10 flex items-center justify-center text-[10px]"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            <img src="${g.url}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                            <div class="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 flex items-center justify-center p-4 transition-opacity">
+                                <p class="text-xs text-center font-bold text-white">${g.caption || 'Bhumi Excursion'}</p>
+                            </div>
+                        </div>
+                    `;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${g.caption || 'Photo'}</span>
+                            <button onclick="deleteGallery('${id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Events Sync
+            db.collection('events').orderBy('date', 'asc').onSnapshot(snap => {
+                const container = document.getElementById('events-container');
+                const adminList = document.getElementById('admin-event-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm text-center py-8">No upcoming events scheduled.</p>`; }
+                snap.forEach(doc => {
+                    const e = doc.data();
+                    const id = doc.id;
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    container.innerHTML += `
+                        <div class="glass-card p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative">
+                            <div>
+                                <span class="text-xs text-[#e88010] font-bold tracking-wider uppercase block mb-2"><i class="fa-solid fa-calendar mr-2"></i> ${e.date} • <i class="fa-solid fa-location-dot mx-1"></i> ${e.loc}</span>
+                                <h3 class="text-2xl font-bold mb-3">${e.title}</h3>
+                                <p class="text-xs text-sepia/70 max-w-2xl leading-relaxed">${e.desc}</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                ${e.gformUrl ? `<a href="${e.gformUrl}" target="_blank" class="btn-orange px-6 py-3 rounded-lg text-xs font-bold uppercase tracking-wider whitespace-nowrap shadow-lg">Register via Form</a>` : ''}
+                                ${canDelete ? `<button onclick="deleteEvent('${id}')" class="bg-red-600/80 hover:bg-red-600 text-white px-3 py-3 rounded-lg text-xs"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            </div>
+                        </div>
+                    `;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2.5 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${e.title}</span>
+                            <button onclick="deleteEvent('${id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Polls Sync
+            db.collection('polls').onSnapshot(snap => {
+                const container = document.getElementById('polls-container');
+                const adminList = document.getElementById('admin-poll-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm text-center py-8">No active polls at this moment.</p>`; }
+                
+                snap.forEach(doc => {
+                    const p = doc.data(); 
+                    const pollId = doc.id; 
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    const voters = p.voters || {};
+                    const hasVoted = currentUser && voters[currentUser.email] !== undefined;
+                    const userVotedIdx = hasVoted ? voters[currentUser.email] : -1;
+
+                    const totalVotes = (p.options || []).reduce((acc, curr) => acc + (curr.votes || 0), 0);
+
+                    let optionsHTML = '';
+                    (p.options || []).forEach((opt, idx) => {
+                        const count = opt.votes || 0;
+                        const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                        const isThisUserPick = hasVoted && userVotedIdx === idx;
+
+                        if (hasVoted) {
+                            optionsHTML += `
+                                <div class="relative bg-black/40 p-4 rounded-lg border ${isThisUserPick ? 'border-[#e88010]' : 'border-white/5'} overflow-hidden">
+                                    <div class="absolute left-0 top-0 bottom-0 bg-[#e88010]/20 rounded-lg transition-all duration-700" style="width: ${pct}%"></div>
+                                    <div class="relative flex justify-between items-center text-xs font-semibold">
+                                        <span class="flex items-center gap-2">
+                                            ${opt.text}
+                                            ${isThisUserPick ? `<span class="text-[10px] text-[#e88010] font-bold uppercase">(Your Vote)</span>` : ''}
+                                        </span>
+                                        <span class="font-bold text-white/90">${count} (${pct}%)</span>
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            optionsHTML += `
+                                <button onclick="votePoll('${pollId}', ${idx})" class="w-full text-left bg-black/30 hover:bg-[#e88010] hover:text-white p-4 rounded-lg border border-white/5 text-xs font-bold tracking-wider flex justify-between items-center transition-all group">
+                                    <span>${opt.text}</span>
+                                    <span class="text-[#e88010] group-hover:text-white font-black bg-white/10 px-3 py-1 rounded-full">${count} votes</span>
+                                </button>
+                            `;
+                        }
+                    });
+
+                    container.innerHTML += `
+                        <div class="glass-card p-8 space-y-6 relative">
+                            ${canDelete ? `<button onclick="deletePoll('${pollId}')" class="absolute top-4 right-4 text-red-400 hover:text-red-300"><i class="fa-solid fa-trash text-sm"></i></button>` : ''}
+                            <div>
+                                <h3 class="text-xl font-bold">${p.question}</h3>
+                                <p class="text-[11px] text-sepia/50 mt-1">${totalVotes} total responses ${hasVoted ? '• Thanks for participating!' : '• Click an option to vote'}</p>
+                            </div>
+                            <div class="space-y-3">${optionsHTML}</div>
+                        </div>
+                    `;
+
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2.5 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${p.question}</span>
+                            <button onclick="deletePoll('${pollId}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Quizzes Sync
+            db.collection('quizzes').onSnapshot(snap => {
+                const container = document.getElementById('quiz-container');
+                const adminList = document.getElementById('admin-quiz-list');
+                container.innerHTML = ''; adminList.innerHTML = '';
+                quizzesCache = {};
+
+                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm col-span-2 text-center py-8">No active quizzes.</p>`; }
+                
+                snap.forEach(doc => {
+                    const q = doc.data(); 
+                    const quizId = doc.id;
+                    quizzesCache[quizId] = q;
+                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+                    const qCount = q.questions ? q.questions.length : 0;
+
+                    container.innerHTML += `
+                        <div class="glass-card p-8 space-y-4 text-center relative flex flex-col justify-between">
+                            ${canDelete ? `<button onclick="deleteQuiz('${quizId}')" class="absolute top-4 right-4 text-red-400 hover:text-red-300"><i class="fa-solid fa-trash text-sm"></i></button>` : ''}
+                            <div>
+                                <span class="text-[10px] text-[#e88010] font-bold uppercase tracking-widest block mb-2"><i class="fa-solid fa-brain mr-1"></i> Academic Challenge • ${qCount} Questions</span>
+                                <h3 class="text-2xl font-bold mb-2">${q.title}</h3>
+                                <p class="text-xs text-sepia/70 line-clamp-3">${q.description || 'Test your geographic knowledge.'}</p>
+                            </div>
+                            <button onclick="startQuizRunner('${quizId}')" class="w-full btn-orange py-3 rounded-lg text-xs font-bold uppercase tracking-wider mt-4">
+                                Start Quiz Challenge
+                            </button>
+                        </div>
+                    `;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/60 p-2.5 rounded border border-white/5 text-xs">
+                            <span class="truncate pr-2 font-medium">${q.title}</span>
+                            <button onclick="deleteQuiz('${quizId}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+        }
+
+        // 5. 1-Click Excel / CSV Export for Students (Restricted to SA)
+        function exportStudentsToCSV() {
+            if(!registeredStudentsList || registeredStudentsList.length === 0) {
+                return showToast("No registered student records available to export.", "info");
+            }
+
+            const headers = [
+                "Full Name",
+                "Email ID",
+                "WhatsApp / Phone",
+                "Department & Roll No",
+                "Course",
+                "Academic Year",
+                "Registered Date"
+            ];
+
+            const rows = registeredStudentsList.map(s => {
+                const dateStr = s.createdAt ? new Date(s.createdAt.toDate ? s.createdAt.toDate() : s.createdAt).toLocaleDateString() : '';
+                return [
+                    `"${(s.name || '').replace(/"/g, '""')}"`,
+                    `"${(s.email || '').replace(/"/g, '""')}"`,
+                    `"${(s.phone || '').replace(/"/g, '""')}"`,
+                    `"${(s.deptRoll || '').replace(/"/g, '""')}"`,
+                    `"${(s.course || '').replace(/"/g, '""')}"`,
+                    `"${(s.academicYear || '').replace(/"/g, '""')}"`,
+                    `"${dateStr}"`
+                ];
+            });
+
+            const csvContent = "data:text/csv;charset=utf-8," + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Bhumi_Students_Directory_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast("Student roster exported to Excel (CSV) successfully!", "success");
+        }
+
+        function deleteStudentRecord(id) {
+            if(confirm("Are you sure you want to permanently delete this student record?")) {
+                db.collection('students').doc(id).delete();
+                showToast("Student profile removed.", "info");
+            }
+        }
+
+        // 6. CMS / Site Config (Including Universal Social Media Links)
+        async function saveSiteConfig() {
+            const btnTop = document.getElementById('save-btn-top');
+            const btnBottom = document.getElementById('save-btn-bottom');
+            const originalHTML = btnBottom.innerHTML;
+            
+            btnTop.innerText = "SAVING..."; btnBottom.innerText = "SAVING CHANGES...";
+            btnTop.disabled = true; btnBottom.disabled = true;
+            try {
+                const updateData = {
+                    siteName: document.getElementById('cms-site-name').value,
+                    heroBadge: document.getElementById('cms-hero-badge').value,
+                    heroTitle: document.getElementById('cms-hero-title').value,
+                    heroSlogan: document.getElementById('cms-hero-slogan').value,
+                    aboutText: document.getElementById('cms-about-text').value,
+                    mission: document.getElementById('cms-mission').value,
+                    vision: document.getElementById('cms-vision').value,
+                    councilYear: document.getElementById('cms-council-year').value,
+                    
+                    // Social Links
+                    socialInstagram: document.getElementById('cms-social-instagram').value.trim(),
+                    socialLinkedin: document.getElementById('cms-social-linkedin').value.trim(),
+                    socialYoutube: document.getElementById('cms-social-youtube').value.trim(),
+                    socialTwitter: document.getElementById('cms-social-twitter').value.trim(),
+                    socialWhatsapp: document.getElementById('cms-social-whatsapp').value.trim(),
+                    socialEmail: document.getElementById('cms-social-email').value.trim()
+                };
+
+                const logoFileInput = document.getElementById('cms-logo-file');
+                if(logoFileInput.files && logoFileInput.files[0]) {
+                    updateData.siteLogo = await compressImage(logoFileInput.files[0], 200, 200, 0.8);
+                }
+                const aboutFileInput = document.getElementById('cms-about-file');
+                if(aboutFileInput.files && aboutFileInput.files[0]) {
+                    updateData.aboutImg = await compressImage(aboutFileInput.files[0], 1000, 800, 0.7);
+                }
+                await db.collection('site_config').doc('main').set(updateData, { merge: true });
+                
+                logoFileInput.value = '';
+                aboutFileInput.value = '';
+                document.getElementById('logo-preview').style.display = 'none';
+                document.getElementById('about-preview').style.display = 'none';
+                showToast("All site settings & social links saved!", "success");
+            } catch(err) {
+                console.error("Save Error:", err);
+                showToast("Save Error: " + err.message, "error");
+            } finally {
+                btnTop.innerHTML = `<i class="fa-solid fa-floppy-disk mr-2"></i> Save All Changes`;
+                btnBottom.innerHTML = originalHTML;
+                btnTop.disabled = false; 
+                btnBottom.disabled = false;
+            }
+        }
+
+        // Academic Resource Submission
+        async function submitResource() {
+            const title = document.getElementById('res-title').value.trim();
+            const category = document.getElementById('res-cat').value;
+            const format = document.getElementById('res-format').value;
+            const link = document.getElementById('res-link').value.trim();
+            const desc = document.getElementById('res-desc').value.trim();
+
+            if(!title || !link) {
+                return showToast("Resource Title and URL Link are required.", "error");
+            }
+
+            await db.collection('resources').add({
+                title,
+                category,
+                format,
+                link,
+                desc,
+                uploader: currentUser ? currentUser.email : 'Council Member',
+                createdAt: new Date()
+            });
+
+            closeModal('resource-modal');
+            document.getElementById('res-title').value = '';
+            document.getElementById('res-link').value = '';
+            document.getElementById('res-desc').value = '';
+            showToast("Academic Resource Published!", "success");
+        }
+
+        function deleteResource(id) {
+            if(confirm("Delete this academic resource permanently?")) {
+                db.collection('resources').doc(id).delete();
+                showToast("Resource removed.", "info");
+            }
+        }
+
+        async function addMember() {
+            const name = document.getElementById('mem-name').value.trim();
+            const pos = document.getElementById('mem-pos').value.trim();
+            const role = document.getElementById('mem-role').value;
+            const file = document.getElementById('mem-file').files[0];
+            if(!name || !file) return showToast("Member Photo and Name are required.", "error");
+            
+            try {
+                const imgBase64 = await compressImage(file, 400, 400, 0.7);
+                await db.collection('council').add({ name, pos, role, img: imgBase64, createdAt: new Date() });
+                document.getElementById('mem-name').value = '';
+                document.getElementById('mem-pos').value = '';
+                document.getElementById('mem-file').value = '';
+                document.getElementById('mem-preview').style.display = 'none';
+                showToast("Member successfully added to Council!", "success");
+            } catch(e) {
+                showToast(e.message, "error");
+            }
+        }
+
+        function deleteMember(id) { 
+            if(confirm("Remove member from roster?")) {
+                db.collection('council').doc(id).delete();
+                showToast("Member removed.", "info");
+            }
+        }
+
+        async function addCoreAuth() {
+            const email = document.getElementById('new-core-email').value.trim();
+            const pass = document.getElementById('new-core-pass').value.trim();
+            if(!email || !pass) return showToast("Fill Email and Password fields.", "error");
+            await db.collection('core_auth').add({ email, pass });
+            document.getElementById('new-core-email').value = '';
+            document.getElementById('new-core-pass').value = '';
+            showToast("Secure Core Account Authorized!", "success");
+        }
+
+        function deleteCoreAuth(id) { 
+            if(confirm("Revoke this member's access?")) {
+                db.collection('core_auth').doc(id).delete();
+                showToast("Core authorization revoked.", "info");
+            }
+        }
+
+        function deleteBlog(id) { 
+            if(confirm("Delete this blog post permanently?")) {
+                db.collection('blogs').doc(id).delete();
+                showToast("Blog post deleted.", "info");
+            }
+        }
+        function deleteGallery(id) { 
+            if(confirm("Delete this photo permanently?")) {
+                db.collection('gallery').doc(id).delete();
+                showToast("Photo removed from gallery.", "info");
+            }
+        }
+        function deleteEvent(id) { 
+            if(confirm("Delete this event permanently?")) {
+                db.collection('events').doc(id).delete();
+                showToast("Event cancelled & removed.", "info");
+            }
+        }
+        function deletePoll(id) { 
+            if(confirm("Delete this poll permanently?")) {
+                db.collection('polls').doc(id).delete();
+                showToast("Poll deleted.", "info");
+            }
+        }
+        function deleteQuiz(id) { 
+            if(confirm("Delete this quiz permanently?")) {
+                db.collection('quizzes').doc(id).delete();
+                showToast("Quiz deleted.", "info");
+            }
+        }
+
+        async function submitGallery() {
+            const caption = document.getElementById('gal-caption').value.trim();
+            const file = document.getElementById('gal-file').files[0];
+            if(!file) return showToast("Select an image file.", "error");
+            
+            const btn = document.getElementById('gal-submit-btn');
+            btn.innerText = "UPLOADING..."; btn.disabled = true;
+            try {
+                const url = await compressImage(file, 800, 800, 0.7);
+                await db.collection('gallery').add({ url, caption, createdAt: new Date() });
+                closeModal('gallery-modal');
+                document.getElementById('gal-caption').value = '';
+                document.getElementById('gal-file').value = '';
+                document.getElementById('gal-preview').style.display = 'none';
+                showToast("Photo uploaded successfully!", "success");
+            } catch(e) {
+                showToast("Upload failed: " + e.message, "error");
+            } finally {
+                btn.innerText = "UPLOAD PHOTO"; btn.disabled = false;
+            }
+        }
+
+        async function submitBlog() {
+            const title = document.getElementById('blog-title').value.trim();
+            const author = document.getElementById('blog-author').value.trim();
+            const content = document.getElementById('blog-content').value.trim();
+            const file = document.getElementById('blog-file').files[0];
+            if(!title || !content) return showToast("Title and Content required.", "error");
+            
+            try {
+                let img = ''; 
+                if(file) img = await compressImage(file, 800, 800, 0.7);
+                await db.collection('blogs').add({ title, author, content, img, createdAt: new Date() });
+                closeModal('blog-modal');
+                document.getElementById('blog-title').value = '';
+                document.getElementById('blog-author').value = '';
+                document.getElementById('blog-content').value = '';
+                document.getElementById('blog-file').value = '';
+                document.getElementById('blog-preview').style.display = 'none';
+                showToast("Blog publication live!", "success");
+            } catch(e) {
+                showToast(e.message, "error");
+            }
+        }
+
+        async function submitEvent() {
+            const title = document.getElementById('evt-title').value.trim();
+            const date = document.getElementById('evt-date').value;
+            const loc = document.getElementById('evt-loc').value.trim();
+            const desc = document.getElementById('evt-desc').value.trim();
+            const gformUrl = document.getElementById('evt-gform').value.trim();
+            if(!title || !date) return showToast("Title and Date required.", "error");
+            
+            await db.collection('events').add({ title, date, loc, desc, gformUrl, createdAt: new Date() });
+            closeModal('event-modal');
+            document.getElementById('evt-title').value = '';
+            document.getElementById('evt-loc').value = '';
+            document.getElementById('evt-desc').value = '';
+            document.getElementById('evt-gform').value = '';
+            showToast("Event created!", "success");
+        }
+
+        async function submitPoll() {
+            const question = document.getElementById('poll-question').value.trim();
+            const opt1 = document.getElementById('poll-opt1').value.trim();
+            const opt2 = document.getElementById('poll-opt2').value.trim();
+            const opt3 = document.getElementById('poll-opt3').value.trim();
+            const opt4 = document.getElementById('poll-opt4').value.trim();
+            
+            if(!question || !opt1 || !opt2) return showToast("Poll Question and at least 2 Options are required.", "error");
+            const options = [{ text: opt1, votes: 0 }, { text: opt2, votes: 0 }];
+            if(opt3) options.push({ text: opt3, votes: 0 });
+            if(opt4) options.push({ text: opt4, votes: 0 });
+            
+            await db.collection('polls').add({ question, options, voters: {}, createdAt: new Date() });
+            closeModal('poll-modal');
+            document.getElementById('poll-question').value = '';
+            document.getElementById('poll-opt1').value = '';
+            document.getElementById('poll-opt2').value = '';
+            document.getElementById('poll-opt3').value = '';
+            document.getElementById('poll-opt4').value = '';
+            showToast("Poll published live!", "success");
+        }
+
+        async function votePoll(pollId, optIdx) {
+            if(!currentUser) {
+                showToast("Please Sign In as a student to cast your vote.", "error");
+                openModal('login-modal');
+                return;
+            }
+            try {
+                const docRef = db.collection('polls').doc(pollId);
+                const doc = await docRef.get();
+                if(doc.exists) {
+                    const data = doc.data();
+                    const voters = data.voters || {};
+                    if(voters[currentUser.email] !== undefined) {
+                        return showToast("You have already voted on this poll.", "info");
+                    }
+                    data.options[optIdx].votes = (data.options[optIdx].votes || 0) + 1;
+                    voters[currentUser.email] = optIdx;
+                    await docRef.update({ options: data.options, voters });
+                    showToast("Vote recorded! Thank you.", "success");
+                }
+            } catch(e) {
+                showToast("Voting error: " + e.message, "error");
+            }
+        }
+
+        // Quiz Builder & Player
+        let questionCounter = 0;
+        function addQuizQuestionField() {
+            questionCounter++;
+            const container = document.getElementById('quiz-questions-list');
+            const qDiv = document.createElement('div');
+            qDiv.className = 'p-4 bg-black/40 rounded-xl border border-white/5 space-y-3 relative quiz-question-block';
+            qDiv.id = `q-block-${questionCounter}`;
+            qDiv.innerHTML = `
+                <div class="flex justify-between items-center">
+                    <span class="text-xs font-bold text-[#e88010] uppercase">Question #${container.children.length + 1}</span>
+                    ${container.children.length > 0 ? `<button type="button" onclick="this.closest('.quiz-question-block').remove()" class="text-red-400 text-xs hover:text-red-300"><i class="fa-solid fa-trash"></i></button>` : ''}
+                </div>
+                <input type="text" class="w-full bg-black/60 border border-white/10 p-2.5 rounded text-xs q-prompt" placeholder="Enter Question text...">
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <input type="text" class="bg-black/60 border border-white/10 p-2 rounded q-opt-0" placeholder="Option A">
+                    <input type="text" class="bg-black/60 border border-white/10 p-2 rounded q-opt-1" placeholder="Option B">
+                    <input type="text" class="bg-black/60 border border-white/10 p-2 rounded q-opt-2" placeholder="Option C">
+                    <input type="text" class="bg-black/60 border border-white/10 p-2 rounded q-opt-3" placeholder="Option D">
+                </div>
+                <div class="flex items-center gap-2 pt-1 text-xs">
+                    <span class="text-sepia/70">Correct Answer:</span>
+                    <select class="bg-black/60 border border-white/10 p-1.5 rounded text-xs text-[#e88010] font-bold q-correct">
+                        <option value="0">Option A</option>
+                        <option value="1">Option B</option>
+                        <option value="2">Option C</option>
+                        <option value="3">Option D</option>
+                    </select>
+                </div>
+            `;
+            container.appendChild(qDiv);
+        }
+
+        async function submitQuiz() {
+            const title = document.getElementById('quiz-title').value.trim();
+            const description = document.getElementById('quiz-desc').value.trim();
+            if(!title) return showToast("Quiz Title is required.", "error");
+
+            const questionBlocks = document.querySelectorAll('.quiz-question-block');
+            const questions = [];
+            questionBlocks.forEach(block => {
+                const prompt = block.querySelector('.q-prompt').value.trim();
+                const opt0 = block.querySelector('.q-opt-0').value.trim();
+                const opt1 = block.querySelector('.q-opt-1').value.trim();
+                const opt2 = block.querySelector('.q-opt-2').value.trim();
+                const opt3 = block.querySelector('.q-opt-3').value.trim();
+                const correct = parseInt(block.querySelector('.q-correct').value);
+
+                if(prompt && opt0 && opt1) {
+                    questions.push({
+                        prompt,
+                        options: [opt0, opt1, opt2 || 'N/A', opt3 || 'N/A'],
+                        correctIndex: correct
+                    });
+                }
+            });
+
+            if(questions.length === 0) {
+                return showToast("Please add at least 1 question with answers.", "error");
+            }
+
+            await db.collection('quizzes').add({
+                title,
+                description,
+                questions,
+                createdAt: new Date()
+            });
+
+            closeModal('quiz-modal');
+            document.getElementById('quiz-title').value = '';
+            document.getElementById('quiz-desc').value = '';
+            document.getElementById('quiz-questions-list').innerHTML = '';
+            addQuizQuestionField();
+            showToast("Quiz Published Successfully!", "success");
+        }
+
+        let activeQuiz = null;
+        let activeQuizStep = 0;
+        let activeUserAnswers = [];
+
+        function startQuizRunner(quizId) {
+            const quiz = quizzesCache[quizId];
+            if(!quiz || !quiz.questions || quiz.questions.length === 0) {
+                return showToast("This quiz does not have any questions yet.", "info");
+            }
+            activeQuiz = quiz;
+            activeQuizStep = 0;
+            activeUserAnswers = new Array(quiz.questions.length).fill(null);
+            renderQuizStep();
+            openModal('quiz-runner-modal');
+        }
+
+        function renderQuizStep() {
+            const container = document.getElementById('quiz-runner-content');
+            const total = activeQuiz.questions.length;
+            
+            if(activeQuizStep >= total) {
+                let score = 0;
+                activeQuiz.questions.forEach((q, idx) => {
+                    if(activeUserAnswers[idx] === q.correctIndex) score++;
+                });
+                const percentage = Math.round((score / total) * 100);
+
+                container.innerHTML = `
+                    <div class="text-center py-6 space-y-4">
+                        <div class="text-6xl text-[#e88010] animate-bounce"><i class="fa-solid fa-trophy"></i></div>
+                        <h3 class="text-3xl font-bold cinzel">Quiz Completed!</h3>
+                        <p class="text-sm text-sepia/70">${activeQuiz.title}</p>
+                        
+                        <div class="py-6">
+                            <span class="text-5xl font-black text-white">${score} / ${total}</span>
+                            <p class="text-xs text-[#e88010] font-bold tracking-widest uppercase mt-2">${percentage}% Accuracy</p>
+                        </div>
+
+                        <div class="space-y-3 text-left max-h-60 overflow-y-auto pr-2 mt-4">
+                            ${activeQuiz.questions.map((q, idx) => {
+                                const isCorrect = activeUserAnswers[idx] === q.correctIndex;
+                                return `
+                                    <div class="p-3 bg-white/5 rounded-lg border ${isCorrect ? 'border-green-500/50' : 'border-red-500/50'} text-xs">
+                                        <p class="font-bold text-white mb-1">${idx + 1}. ${q.prompt}</p>
+                                        <p class="${isCorrect ? 'text-green-400' : 'text-red-400'}">Your Choice: ${q.options[activeUserAnswers[idx]] || 'Unanswered'}</p>
+                                        ${!isCorrect ? `<p class="text-sepia/60">Correct Answer: ${q.options[q.correctIndex]}</p>` : ''}
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+
+                        <button onclick="closeModal('quiz-runner-modal')" class="btn-orange px-8 py-3 rounded-lg font-bold text-xs uppercase tracking-wider mt-4">
+                            Finish & Exit
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const currentQ = activeQuiz.questions[activeQuizStep];
+            container.innerHTML = `
+                <div class="space-y-6">
+                    <div class="flex justify-between items-center border-b border-white/10 pb-4">
+                        <div>
+                            <span class="text-[10px] text-[#e88010] font-bold uppercase tracking-widest">${activeQuiz.title}</span>
+                            <h4 class="text-lg font-bold text-white">Question ${activeQuizStep + 1} of ${total}</h4>
+                        </div>
+                        <span class="text-xs bg-white/10 px-3 py-1 rounded-full text-sepia/80 font-bold">${Math.round(((activeQuizStep)/total)*100)}%</span>
+                    </div>
+
+                    <div class="w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
+                        <div class="bg-[#e88010] h-full transition-all duration-300" style="width: ${(activeQuizStep/total)*100}%"></div>
+                    </div>
+
+                    <p class="text-base text-sepia/90 font-medium leading-relaxed">${currentQ.prompt}</p>
+
+                    <div class="space-y-3">
+                        ${currentQ.options.map((opt, i) => `
+                            <button onclick="selectQuizAnswer(${i})" class="w-full text-left p-4 rounded-xl border ${activeUserAnswers[activeQuizStep] === i ? 'border-[#e88010] bg-[#e88010]/20 text-white' : 'border-white/10 bg-black/40 hover:bg-white/5'} transition-all text-xs font-semibold flex items-center justify-between">
+                                <span>${['A', 'B', 'C', 'D'][i]}. ${opt}</span>
+                                ${activeUserAnswers[activeQuizStep] === i ? '<i class="fa-solid fa-check text-[#e88010]"></i>' : ''}
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    <div class="flex justify-between items-center pt-4 border-t border-white/10">
+                        <button onclick="prevQuizStep()" ${activeQuizStep === 0 ? 'disabled class="opacity-30 cursor-not-allowed text-xs"' : 'class="text-xs text-sepia/70 hover:text-white"'}><i class="fa-solid fa-chevron-left mr-1"></i> Previous</button>
+                        <button onclick="nextQuizStep()" class="btn-orange px-6 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider">
+                            ${activeQuizStep === total - 1 ? 'Submit Answers' : 'Next Question <i class="fa-solid fa-chevron-right ml-1"></i>'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectQuizAnswer(index) {
+            activeUserAnswers[activeQuizStep] = index;
+            renderQuizStep();
+        }
+        function nextQuizStep() {
+            if(activeUserAnswers[activeQuizStep] === null) {
+                return showToast("Please select an answer to proceed.", "info");
+            }
+            activeQuizStep++;
+            renderQuizStep();
+        }
+        function prevQuizStep() {
+            if(activeQuizStep > 0) {
+                activeQuizStep--;
+                renderQuizStep();
+            }
+        }
+
+        // Blog Reader & Lightbox
+        function openBlogReader(blogId) {
+            const blog = blogsCache[blogId];
+            if(!blog) return;
+            const container = document.getElementById('blog-reader-body');
+            const dateStr = blog.createdAt ? new Date(blog.createdAt.toDate ? blog.createdAt.toDate() : blog.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+
+            container.innerHTML = `
+                <div>
+                    <span class="text-xs font-bold tracking-widest text-[#e88010] uppercase">Publication • Bhumi Journal</span>
+                    <h2 class="text-3xl md:text-4xl font-bold mt-2 text-white cinzel">${blog.title}</h2>
+                    <div class="flex items-center gap-4 text-xs text-sepia/60 mt-3 pb-4 border-b border-white/10">
+                        <span><i class="fa-solid fa-pen-nib mr-1 text-[#e88010]"></i> By ${blog.author || 'Academic Member'}</span>
+                        ${dateStr ? `<span><i class="fa-regular fa-calendar mr-1"></i> ${dateStr}</span>` : ''}
+                    </div>
+                </div>
+
+                ${blog.img ? `<img src="${blog.img}" class="w-full max-h-[380px] object-cover rounded-xl border border-white/10 shadow-lg">` : ''}
+
+                <div class="text-sepia/85 text-sm md:text-base leading-relaxed space-y-4 font-light whitespace-pre-line text-justify">
+                    ${blog.content}
+                </div>
+
+                <div class="pt-6 border-t border-white/10 flex justify-between items-center text-xs text-sepia/50">
+                    <span>Bhumi Society of Geography</span>
+                    <button onclick="closeModal('blog-reader-modal')" class="btn-orange px-5 py-2 rounded-lg font-bold">Close Article</button>
+                </div>
+            `;
+            openModal('blog-reader-modal');
+        }
+
+        function openLightbox(url, encodedCaption) {
+            document.getElementById('lightbox-img').src = url;
+            document.getElementById('lightbox-caption').innerText = decodeURIComponent(encodedCaption || '');
+            openModal('lightbox-modal');
+        }
+
+        // Utility Functions
+        function previewImage(input, previewId) { 
+            const preview = document.getElementById(previewId); 
+            if (input.files && input.files[0]) { 
+                const reader = new FileReader(); 
+                reader.onload = (e) => { 
+                    preview.src = e.target.result; 
+                    preview.style.display = 'block'; 
+                }; 
+                reader.readAsDataURL(input.files[0]); 
+            } 
+        }
+
+        function openModal(id) { 
+            const el = document.getElementById(id);
+            if(el) el.classList.remove('hidden'); 
+        }
+        function closeModal(id) { 
+            const el = document.getElementById(id);
+            if(el) el.classList.add('hidden'); 
+        }
+
+        function toggleMapControls() { 
+            const frame = document.getElementById('world-frame'); 
+            const shield = document.getElementById('map-shield'); 
+            frame.classList.toggle('pointer-events-none'); 
+            shield.classList.toggle('opacity-0'); 
+            shield.classList.toggle('pointer-events-none'); 
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
