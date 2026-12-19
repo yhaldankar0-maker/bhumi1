@@ -695,11 +695,12 @@
         <div class="glass p-8 rounded-2xl w-full max-w-md relative">
             <button onclick="closeModal('gallery-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
             <h3 class="text-2xl font-bold cinzel mb-6">Upload to Gallery</h3>
-            <input type="text" id="gal-caption" placeholder="Photo Caption" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
-            <label class="block text-xs font-semibold mb-1 text-sepia/70">Select Photo:</label>
-            <input type="file" id="gal-file" accept="image/*" class="w-full text-xs text-sepia/60 mb-2 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:bg-[#e88010] file:text-white cursor-pointer" onchange="previewImage(this, 'gal-preview')">
-            <img id="gal-preview" class="upload-preview mb-4">
-            <button onclick="submitGallery()" id="gal-submit-btn" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest">UPLOAD PHOTO</button>
+            <input type="text" id="gal-album" placeholder="Album / Event Name (e.g. Annual Function)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <input type="text" id="gal-caption" placeholder="Photo Caption (Optional)" class="w-full bg-white/5 border border-white/10 p-3 rounded-lg text-sm mb-4">
+            <label class="block text-xs font-semibold mb-1 text-sepia/70">Select Photos:</label>
+            <input type="file" id="gal-file" accept="image/*" multiple class="w-full text-xs text-sepia/60 mb-2 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:bg-[#e88010] file:text-white cursor-pointer">
+            <p class="text-[10px] text-sepia/50 mb-4">You can select multiple images for this album.</p>
+            <button onclick="submitGallery()" id="gal-submit-btn" class="w-full btn-orange py-3 rounded-lg font-bold text-xs uppercase tracking-widest">UPLOAD PHOTOS</button>
         </div>
     </div>
 
@@ -1416,30 +1417,20 @@
 
             // Gallery Sync
             db.collection('gallery').orderBy('createdAt', 'desc').onSnapshot(snap => {
-                const container = document.getElementById('gallery-container');
+                galleryData = [];
                 const adminList = document.getElementById('admin-gallery-list');
-                container.innerHTML = ''; adminList.innerHTML = '';
-                if(snap.empty) { container.innerHTML = `<p class="text-sepia/50 text-sm col-span-4 text-center py-8">No photos in gallery yet.</p>`; }
+                adminList.innerHTML = '';
                 snap.forEach(doc => {
                     const g = doc.data();
-                    const id = doc.id;
-                    const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
-                    container.innerHTML += `
-                        <div class="aspect-square relative group overflow-hidden rounded-xl border border-white/10 shadow-lg cursor-pointer" onclick="openLightbox('${g.url}', '${encodeURIComponent(g.caption || '')}')">
-                            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGallery('${id}')" class="absolute top-2 right-2 bg-red-600/80 hover:bg-red-600 text-white w-7 h-7 rounded-full z-10 flex items-center justify-center text-[10px]"><i class="fa-solid fa-trash"></i></button>` : ''}
-                            <img src="${g.url}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
-                            <div class="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 flex items-center justify-center p-4 transition-opacity">
-                                <p class="text-xs text-center font-bold text-white">${g.caption || 'Bhumi Excursion'}</p>
-                            </div>
-                        </div>
-                    `;
+                    galleryData.push({ id: doc.id, ...g });
                     adminList.innerHTML += `
                         <div class="flex justify-between items-center bg-black/60 p-2 rounded border border-white/5 text-xs">
-                            <span class="truncate pr-2 font-medium">${g.caption || 'Photo'}</span>
-                            <button onclick="deleteGallery('${id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
+                            <span class="truncate pr-2 font-medium">${g.album || 'Other Photos'} — ${g.caption || 'Photo'}</span>
+                            <button onclick="deleteGallery('${doc.id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     `;
                 });
+                renderGallery();
             });
 
             // Events Sync
@@ -1792,25 +1783,104 @@
         }
 
         async function submitGallery() {
+            const album = document.getElementById('gal-album').value.trim();
             const caption = document.getElementById('gal-caption').value.trim();
-            const file = document.getElementById('gal-file').files[0];
-            if(!file) return showToast("Select an image file.", "error");
-            
+            const files = Array.from(document.getElementById('gal-file').files);
+            if(!album) return showToast("Enter an album / event name.", "error");
+            if(!files.length) return showToast("Select at least one image.", "error");
+
             const btn = document.getElementById('gal-submit-btn');
             btn.innerText = "UPLOADING..."; btn.disabled = true;
             try {
-                const url = await compressImage(file, 800, 800, 0.7);
-                await db.collection('gallery').add({ url, caption, createdAt: new Date() });
+                for(const file of files) {
+                    const url = await compressImage(file, 800, 800, 0.7);
+                    await db.collection('gallery').add({
+                        album,
+                        url,
+                        caption: caption || file.name,
+                        createdAt: new Date()
+                    });
+                }
                 closeModal('gallery-modal');
+                document.getElementById('gal-album').value = '';
                 document.getElementById('gal-caption').value = '';
                 document.getElementById('gal-file').value = '';
-                document.getElementById('gal-preview').style.display = 'none';
-                showToast("Photo uploaded successfully!", "success");
+                showToast(`${files.length} photo(s) uploaded to "${album}"!`, "success");
             } catch(e) {
                 showToast("Upload failed: " + e.message, "error");
             } finally {
-                btn.innerText = "UPLOAD PHOTO"; btn.disabled = false;
+                btn.innerText = "UPLOAD PHOTOS"; btn.disabled = false;
             }
+        }
+
+        let galleryData = [];
+        let selectedGalleryAlbum = null;
+
+        function renderGallery() {
+            const container = document.getElementById('gallery-container');
+            container.innerHTML = '';
+            const canDelete = currentUser && (currentUser.role === 'SA' || currentUser.role === 'CORE');
+
+            if(!galleryData.length) {
+                selectedGalleryAlbum = null;
+                container.innerHTML = `<p class="text-sepia/50 text-sm col-span-4 text-center py-8">No photos in gallery yet.</p>`;
+                return;
+            }
+
+            const albums = {};
+            galleryData.forEach(photo => {
+                const name = photo.album || 'Other Photos';
+                if(!albums[name]) albums[name] = [];
+                albums[name].push(photo);
+            });
+
+            if(selectedGalleryAlbum && albums[selectedGalleryAlbum]) {
+                container.innerHTML = `
+                    <div class="col-span-full flex items-center gap-3 mb-2">
+                        <button onclick="showGalleryAlbums()" class="btn-orange px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider"><i class="fa-solid fa-arrow-left mr-2"></i> All Albums</button>
+                        <h3 class="text-xl font-bold">${selectedGalleryAlbum}</h3>
+                        <span class="text-xs text-sepia/50">${albums[selectedGalleryAlbum].length} Photos</span>
+                    </div>
+                `;
+                albums[selectedGalleryAlbum].forEach(photo => {
+                    container.innerHTML += `
+                        <div class="aspect-square relative group overflow-hidden rounded-xl border border-white/10 shadow-lg cursor-pointer" onclick="openLightbox('${photo.url}', '${encodeURIComponent(photo.caption || '')}')">
+                            ${canDelete ? `<button onclick="event.stopPropagation(); deleteGallery('${photo.id}')" class="absolute top-2 right-2 bg-red-600/80 hover:bg-red-600 text-white w-7 h-7 rounded-full z-10 flex items-center justify-center text-[10px]"><i class="fa-solid fa-trash"></i></button>` : ''}
+                            <img src="${photo.url}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                            <div class="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 flex items-center justify-center p-4 transition-opacity">
+                                <p class="text-xs text-center font-bold text-white">${photo.caption || 'Bhumi Excursion'}</p>
+                            </div>
+                        </div>
+                    `;
+                });
+                return;
+            }
+
+            selectedGalleryAlbum = null;
+            Object.keys(albums).sort().forEach(name => {
+                const photos = albums[name];
+                container.innerHTML += `
+                    <div class="glass-card overflow-hidden cursor-pointer group" onclick="openGalleryAlbum('${name.replace(/\\'/g, "\\\\'")}')">
+                        <div class="aspect-video overflow-hidden">
+                            <img src="${photos[0].url}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-sm text-white group-hover:text-[#e88010]">${name}</h3>
+                            <p class="text-[10px] text-sepia/50 mt-1">${photos.length} Photos</p>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function openGalleryAlbum(name) {
+            selectedGalleryAlbum = name;
+            renderGallery();
+        }
+
+        function showGalleryAlbums() {
+            selectedGalleryAlbum = null;
+            renderGallery();
         }
 
         async function submitBlog() {
