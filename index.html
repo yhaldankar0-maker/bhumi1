@@ -37,6 +37,7 @@
     <!-- Firebase SDK (Compat Mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     
     <style>
         :root {
@@ -1055,6 +1056,40 @@
             }, 3500);
         }
 
+        // --- Bhumi Registration Welcome Email ---
+        async function sendBhumiWelcomeEmail(name, email) {
+            try {
+                await emailjs.send(
+                    'service_67o25vb',
+                    'template_ubvkilk',
+                    {
+                        to_email: email,
+                        student_name: name
+                    },
+                    {
+                        publicKey: 'c4UvNMPny3lIfVzIC'
+                    }
+                );
+                return true;
+            } catch (error) {
+                console.error('Bhumi welcome email could not be sent:', error);
+                return false;
+            }
+        }
+
+        // --- Registration Browser Notification ---
+        function showRegistrationBrowserNotification(name) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                new Notification('Welcome to Bhumi!', {
+                    body: `Hi ${name}, your Society of Geography account has been registered successfully.`,
+                    tag: 'bhumi-registration-welcome'
+                });
+            } catch (e) {
+                console.warn('Browser notification could not be displayed:', e);
+            }
+        }
+
         // 2. Init & Routing
         async function init() {
             document.getElementById('year').innerText = new Date().getFullYear();
@@ -1140,6 +1175,10 @@
 
         // Extended 7-Field Registration
         async function handleStudentSignUp() {
+            // Request permission directly from the registration click, before async database work.
+            const notificationPermissionPromise = ('Notification' in window)
+                ? (Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission))
+                : Promise.resolve('unsupported');
             const name = document.getElementById('signup-name').value.trim();
             const email = document.getElementById('signup-email').value.trim();
             const pass = document.getElementById('signup-pass').value.trim();
@@ -1171,6 +1210,14 @@
                 });
 
                 closeModal('signup-modal');
+                const welcomeEmailSent = await sendBhumiWelcomeEmail(name, email);
+                if (!welcomeEmailSent) {
+                    showToast("Your account was registered, but the welcome email could not be sent. Please check your email template settings.", 'error');
+                }
+                const notificationPermission = await notificationPermissionPromise;
+                if (notificationPermission === 'granted') {
+                    showRegistrationBrowserNotification(name);
+                }
                 saveSession(email, 'STUDENT', name);
             } catch(e) {
                 showToast("Registration error: " + e.message, 'error');
