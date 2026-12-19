@@ -37,7 +37,6 @@
     <!-- Firebase SDK (Compat Mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     
     <style>
         :root {
@@ -1056,27 +1055,6 @@
             }, 3500);
         }
 
-        // --- Bhumi Registration Welcome Email ---
-        async function sendBhumiWelcomeEmail(name, email) {
-            try {
-                await emailjs.send(
-                    'service_67o25vb',
-                    'template_ubvkilk',
-                    {
-                        to_email: email,
-                        student_name: name
-                    },
-                    {
-                        publicKey: 'c4UvNMPny3lIfVzIC'
-                    }
-                );
-                return true;
-            } catch (error) {
-                console.error('Bhumi welcome email could not be sent:', error);
-                return false;
-            }
-        }
-
         // --- Registration Browser Notification ---
         function showRegistrationBrowserNotification(name) {
             if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1210,10 +1188,6 @@
                 });
 
                 closeModal('signup-modal');
-                const welcomeEmailSent = await sendBhumiWelcomeEmail(name, email);
-                if (!welcomeEmailSent) {
-                    showToast("Your account was registered, but the welcome email could not be sent. Please check your email template settings.", 'error');
-                }
                 const notificationPermission = await notificationPermissionPromise;
                 if (notificationPermission === 'granted') {
                     showRegistrationBrowserNotification(name);
