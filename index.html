@@ -37,6 +37,8 @@
     <!-- Firebase SDK (Compat Mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <!-- EmailJS: sends welcome emails after successful student registration -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
     
     <style>
         :root {
@@ -1055,6 +1057,19 @@
             }, 3500);
         }
 
+        // --- Student Welcome Email (EmailJS) ---
+        async function sendBhumiWelcomeEmail(name, email) {
+            if (!window.emailjs) {
+                throw new Error('Email service did not load. Please refresh and try again.');
+            }
+
+            emailjs.init({ publicKey: 'c4UvNMPny3lIfVzIC' });
+            return emailjs.send('service_67o25vb', 'template_ubvkilk', {
+                to_email: email,
+                student_name: name
+            });
+        }
+
         // --- Registration Browser Notification ---
         function showRegistrationBrowserNotification(name) {
             if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1186,6 +1201,15 @@
                     academicYear,
                     createdAt: new Date()
                 });
+
+                // Send welcome email only after the student record is saved successfully.
+                try {
+                    await sendBhumiWelcomeEmail(name, email);
+                    showToast('Registration successful! Welcome email sent.', 'success');
+                } catch (emailError) {
+                    console.error('Bhumi welcome email failed:', emailError);
+                    showToast('Account created, but welcome email could not be sent. Please check EmailJS settings.', 'error');
+                }
 
                 closeModal('signup-modal');
                 const notificationPermission = await notificationPermissionPromise;
