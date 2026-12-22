@@ -765,11 +765,12 @@
                                 <th class="p-3.5">Dept & Roll No</th>
                                 <th class="p-3.5">Course</th>
                                 <th class="p-3.5">Academic Year</th>
+                                <th class="p-3.5">Approval Status</th>
                                 <th class="p-3.5 text-center">Action</th>
                             </tr>
                         </thead>
                         <tbody id="admin-student-tbody" class="divide-y divide-white/5 bg-black/40 text-sepia/85">
-                            <tr><td colspan="7" class="p-6 text-center text-sepia/40">Loading registered student profiles...</td></tr>
+                            <tr><td colspan="8" class="p-6 text-center text-sepia/40">Loading registered student profiles...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1084,26 +1085,12 @@
         }
 
         // 2. Init & Routing
-        let initialLoaderHidden = false;
-        function hideInitialLoader() {
-            if (initialLoaderHidden) return;
-            initialLoaderHidden = true;
-            const loader = document.getElementById('loader');
-            if (!loader) return;
-            loader.style.opacity = '0';
-            setTimeout(() => { loader.style.display = 'none'; }, 500);
-        }
-
         async function init() {
             document.getElementById('year').innerText = new Date().getFullYear();
             setupRouting();
             setupRealtimeListeners();
             checkAuth();
             addQuizQuestionField();
-
-            // Keep the loader visible until the first saved site settings arrive.
-            // Fallback prevents an endless loader if Firebase is unreachable.
-            setTimeout(hideInitialLoader, 5000);
             
             // KEYBOARD SHORTCUT: Ctrl + Shift + S to open Admin Panel
             document.addEventListener('keydown', (e) => {
@@ -1114,9 +1101,29 @@
                     }
                 }
             });
+            setTimeout(() => {
+                const loader = document.getElementById('loader');
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 500);
+            }, 800);
         }
 
+        // Pages that require a registered and signed-in BHUMI account.
+        const registrationRequiredPages = new Set(['blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources']);
+
         function navigateTo(pageId) {
+            // Block direct navigation, navbar links, mobile links, and homepage shortcuts.
+            if (registrationRequiredPages.has(pageId) && !currentUser) {
+                document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
+                document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+                document.getElementById('page-home')?.classList.remove('hidden');
+                document.getElementById('nav-home')?.classList.add('active');
+                if (window.location.hash !== '#home') history.replaceState(null, '', '#home');
+                showToast('Please sign in or register to access this section.', 'info');
+                openModal('login-modal');
+                return false;
+            }
+
             document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
             document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
             const targetPage = document.getElementById(`page-${pageId}`);
@@ -1127,6 +1134,7 @@
             const targetNav = document.getElementById(`nav-${pageId}`);
             if(targetNav) targetNav.classList.add('active');
             window.location.hash = pageId;
+            return true;
         }
 
         function toggleMobileNav() {
@@ -1165,6 +1173,16 @@
                 const stuSnap = await db.collection('students').where('email', '==', email).where('pass', '==', pass).get();
                 if(!stuSnap.empty) {
                     const studentData = stuSnap.docs[0].data();
+                    if (studentData.status === 'pending') {
+                        err.innerText = 'Your registration is awaiting Super Admin approval. Please try again later.';
+                        err.classList.remove('hidden');
+                        return;
+                    }
+                    if (studentData.status === 'rejected') {
+                        err.innerText = 'Your registration was not approved. Please contact the BHUMI Super Admin.';
+                        err.classList.remove('hidden');
+                        return;
+                    }
                     saveSession(studentData.email, 'STUDENT', studentData.name);
                     return;
                 }
@@ -1208,16 +1226,17 @@
                     deptRoll,
                     course,
                     academicYear,
+                    status: 'pending',
                     createdAt: new Date()
                 });
 
                 // Send welcome email only after the student record is saved successfully.
                 try {
                     await sendBhumiWelcomeEmail(name, email);
-                    showToast('Registration successful! Welcome email sent.', 'success');
+                    showToast('Registration submitted! Your account is pending Super Admin approval.', 'success');
                 } catch (emailError) {
                     console.error('Bhumi welcome email failed:', emailError);
-                    showToast('Account created, but welcome email could not be sent. Please check EmailJS settings.', 'error');
+                    showToast('Registration submitted for Super Admin approval, but the welcome email could not be sent.', 'error');
                 }
 
                 closeModal('signup-modal');
@@ -1225,7 +1244,7 @@
                 if (notificationPermission === 'granted') {
                     showRegistrationBrowserNotification(name);
                 }
-                saveSession(email, 'STUDENT', name);
+                showToast('Registration submitted. Please wait for Super Admin approval before logging in.', 'success');
             } catch(e) {
                 showToast("Registration error: " + e.message, 'error');
             }
@@ -1310,10 +1329,6 @@
                     document.getElementById('cms-social-whatsapp').value = d.socialWhatsapp || '';
                     document.getElementById('cms-social-email').value = d.socialEmail || '';
                 }
-                hideInitialLoader();
-            }, error => {
-                console.error('Initial site settings could not be loaded:', error);
-                hideInitialLoader();
             });
 
             // RESTRICTED STUDENT ROSTER SYNC (Super Admin Command Center)
@@ -1325,7 +1340,7 @@
                 
                 badge.innerText = `${snap.size} Registered Students`;
                 if(snap.empty) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-sepia/40">No student registrations recorded yet.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-sepia/40">No student registrations recorded yet.</td></tr>`;
                     return;
                 }
 
@@ -1342,7 +1357,9 @@
                             <td class="p-3.5 whitespace-nowrap">${s.deptRoll || 'N/A'}</td>
                             <td class="p-3.5 whitespace-nowrap">${s.course || 'N/A'}</td>
                             <td class="p-3.5 whitespace-nowrap"><span class="bg-white/10 px-2 py-0.5 rounded text-[10px] text-white">${s.academicYear || 'N/A'}</span></td>
-                            <td class="p-3.5 text-center">
+                            <td class="p-3.5 whitespace-nowrap"><span class="px-2 py-1 rounded text-[10px] ${s.status === 'pending' ? 'bg-amber-500/20 text-amber-300' : s.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}">${s.status || 'approved'}</span></td>
+                            <td class="p-3.5 text-center whitespace-nowrap">
+                                ${s.status === 'pending' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="text-emerald-400 hover:text-emerald-300 px-1" title="Approve"><i class="fa-solid fa-check"></i></button><button onclick="updateStudentApproval('${id}', 'rejected')" class="text-amber-400 hover:text-amber-300 px-1" title="Reject"><i class="fa-solid fa-ban"></i></button>` : ''}
                                 <button onclick="deleteStudentRecord('${id}')" class="text-red-400 hover:text-red-300 p-1" title="Delete Profile"><i class="fa-solid fa-trash"></i></button>
                             </td>
                         </tr>
@@ -1668,7 +1685,18 @@
             showToast("Student roster exported to Excel (CSV) successfully!", "success");
         }
 
+        async function updateStudentApproval(id, status) {
+            if (!currentUser || currentUser.role !== 'SA') return showToast('Only Super Admin can approve registrations.', 'error');
+            const action = status === 'approved' ? 'approve' : 'reject';
+            if (!confirm(`Are you sure you want to ${action} this student registration?`)) return;
+            try {
+                await db.collection('students').doc(id).update({ status, reviewedAt: new Date(), reviewedBy: currentUser.email });
+                showToast(status === 'approved' ? 'Student registration approved.' : 'Student registration rejected.', 'success');
+            } catch (e) { showToast('Could not update approval: ' + e.message, 'error'); }
+        }
+
         function deleteStudentRecord(id) {
+            if (!currentUser || currentUser.role !== 'SA') return showToast('Only Super Admin can delete student records.', 'error');
             if(confirm("Are you sure you want to permanently delete this student record?")) {
                 db.collection('students').doc(id).delete();
                 showToast("Student profile removed.", "info");
@@ -1971,20 +1999,14 @@
             const desc = document.getElementById('evt-desc').value.trim();
             const gformUrl = document.getElementById('evt-gform').value.trim();
             if(!title || !date) return showToast("Title and Date required.", "error");
-
-            try {
-                await db.collection('events').add({ title, date, loc, desc, gformUrl, createdAt: new Date() });
-                closeModal('event-modal');
-                document.getElementById('evt-title').value = '';
-                document.getElementById('evt-loc').value = '';
-                document.getElementById('evt-desc').value = '';
-                document.getElementById('evt-gform').value = '';
-
-                showToast('Event created successfully!', 'success');
-            } catch(e) {
-                console.error('Event creation failed:', e);
-                showToast('Event could not be created: ' + e.message, 'error');
-            }
+            
+            await db.collection('events').add({ title, date, loc, desc, gformUrl, createdAt: new Date() });
+            closeModal('event-modal');
+            document.getElementById('evt-title').value = '';
+            document.getElementById('evt-loc').value = '';
+            document.getElementById('evt-desc').value = '';
+            document.getElementById('evt-gform').value = '';
+            showToast("Event created!", "success");
         }
 
         async function submitPoll() {
@@ -2290,7 +2312,7 @@
             shield.classList.toggle('pointer-events-none'); 
         }
 
-        document.addEventListener('DOMContentLoaded', init);
+        window.onload = init;
     </script>
 </body>
 </html>
