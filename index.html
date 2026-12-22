@@ -998,6 +998,8 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.firestore();
         let currentUser = JSON.parse(sessionStorage.getItem('bhumi_user')) || null;
+        const BHUMI_REMEMBERED_STUDENT_KEY = 'bhumi_remembered_student_email';
+        let rememberedStudentUnsubscribe = null;
         
         let blogsCache = {};
         let quizzesCache = {};
@@ -1089,6 +1091,7 @@
             await validateStudentSession();
             setupRouting();
             setupRealtimeListeners();
+            watchRememberedStudentApproval();
             checkAuth();
             addQuizQuestionField();
             
@@ -1119,27 +1122,59 @@
         }
 
         async function validateStudentSession() {
-            if (!currentUser || currentUser.role !== 'STUDENT') return;
+            const rememberedEmail = localStorage.getItem(BHUMI_REMEMBERED_STUDENT_KEY);
+            const studentEmail = currentUser && currentUser.role === 'STUDENT' ? currentUser.email : rememberedEmail;
+            if (!studentEmail) return;
             try {
-                const studentSnap = await db.collection('students').where('email', '==', currentUser.email).limit(1).get();
+                const studentSnap = await db.collection('students').where('email', '==', studentEmail).limit(1).get();
                 if (studentSnap.empty) throw new Error('Student account not found.');
                 const studentData = studentSnap.docs[0].data();
-                if (studentData.status !== 'approved') {
-                    sessionStorage.removeItem('bhumi_user');
-                    currentUser = null;
-                    sessionStorage.setItem('bhumi_access_notice', studentData.status === 'rejected'
-                        ? 'Your registration was not approved. Please contact the Super Admin.'
-                        : 'Your account is awaiting Super Admin approval.');
+                if (studentData.status === 'approved') {
+                    currentUser = { email: studentData.email, role: 'STUDENT', name: studentData.name || studentEmail, approved: true };
+                    sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+                    localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, studentData.email);
                     return;
                 }
-                currentUser = { email: studentData.email, role: 'STUDENT', name: studentData.name || currentUser.name, approved: true };
-                sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+                sessionStorage.removeItem('bhumi_user');
+                currentUser = null;
+                if (studentData.status === 'rejected') {
+                    localStorage.removeItem(BHUMI_REMEMBERED_STUDENT_KEY);
+                    sessionStorage.setItem('bhumi_access_notice', 'Your registration was not approved. Please contact the Super Admin.');
+                } else {
+                    sessionStorage.setItem('bhumi_access_notice', 'Your account is awaiting Super Admin approval. It will sign in automatically once approved.');
+                }
             } catch (e) {
                 console.error('Student approval check failed:', e);
                 sessionStorage.removeItem('bhumi_user');
                 currentUser = null;
-                sessionStorage.setItem('bhumi_access_notice', 'Could not verify your approval. Please sign in again later.');
+                localStorage.removeItem(BHUMI_REMEMBERED_STUDENT_KEY);
+                sessionStorage.setItem('bhumi_access_notice', 'Could not verify your student account. Please sign in again.');
             }
+        }
+
+        function watchRememberedStudentApproval() {
+            const rememberedEmail = localStorage.getItem(BHUMI_REMEMBERED_STUDENT_KEY);
+            if (!rememberedEmail) return;
+            if (rememberedStudentUnsubscribe) rememberedStudentUnsubscribe();
+            rememberedStudentUnsubscribe = db.collection('students')
+                .where('email', '==', rememberedEmail).limit(1)
+                .onSnapshot(snapshot => {
+                    if (snapshot.empty) return;
+                    const studentData = snapshot.docs[0].data();
+                    if (studentData.status === 'approved' && !(currentUser && currentUser.role === 'STUDENT' && currentUser.approved)) {
+                        currentUser = { email: studentData.email, role: 'STUDENT', name: studentData.name || rememberedEmail, approved: true };
+                        sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+                        showToast(`Your account is approved. Welcome, ${currentUser.name}!`, 'success');
+                        checkAuth();
+                        setupRouting();
+                    } else if (studentData.status === 'rejected') {
+                        sessionStorage.removeItem('bhumi_user');
+                        localStorage.removeItem(BHUMI_REMEMBERED_STUDENT_KEY);
+                        currentUser = null;
+                        checkAuth();
+                        showToast('Your registration was not approved. Please contact the Super Admin.', 'error');
+                    }
+                }, error => console.error('Live student approval check failed:', error));
         }
 
         function navigateTo(pageId) {
@@ -1211,6 +1246,7 @@
                         err.classList.remove('hidden');
                         return;
                     }
+                    localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, studentData.email);
                     saveSession(studentData.email, 'STUDENT', studentData.name, true);
                     return;
                 }
@@ -1246,7 +1282,7 @@
                     return showToast("A student with this Email is already registered.", 'error');
                 }
 
-                await db.collection('students').add({
+                const newStudentRef = await db.collection('students').add({
                     name,
                     email,
                     pass,
@@ -1257,6 +1293,9 @@
                     status: 'pending',
                     createdAt: new Date()
                 });
+                // Remember this browser so approval can automatically sign the student in.
+                localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, email);
+                watchRememberedStudentApproval();
 
                 // Send welcome email only after the student record is saved successfully.
                 try {
@@ -1281,6 +1320,10 @@
         function saveSession(email, role, name, approved = false) {
             currentUser = { email, role, name: name || email, ...(role === 'STUDENT' ? { approved } : {}) };
             sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+            if (role === 'STUDENT') {
+                localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, email);
+                watchRememberedStudentApproval();
+            }
             showToast(`Welcome, ${currentUser.name}!`, 'success');
             setTimeout(() => location.reload(), 600);
         }
@@ -1312,7 +1355,9 @@
         }
 
         function logout() { 
-            sessionStorage.removeItem('bhumi_user'); 
+            sessionStorage.removeItem('bhumi_user');
+            localStorage.removeItem(BHUMI_REMEMBERED_STUDENT_KEY);
+            if (rememberedStudentUnsubscribe) { rememberedStudentUnsubscribe(); rememberedStudentUnsubscribe = null; } 
             showToast("Logged out successfully.", 'info');
             setTimeout(() => location.reload(), 400); 
         }
