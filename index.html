@@ -765,12 +765,11 @@
                                 <th class="p-3.5">Dept & Roll No</th>
                                 <th class="p-3.5">Course</th>
                                 <th class="p-3.5">Academic Year</th>
-                                <th class="p-3.5">Approval Status</th>
-                                <th class="p-3.5 text-center">Action</th>
+                                <th class="p-3.5 text-center">Approval / Action</th>
                             </tr>
                         </thead>
                         <tbody id="admin-student-tbody" class="divide-y divide-white/5 bg-black/40 text-sepia/85">
-                            <tr><td colspan="8" class="p-6 text-center text-sepia/40">Loading registered student profiles...</td></tr>
+                            <tr><td colspan="7" class="p-6 text-center text-sepia/40">Loading registered student profiles...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1087,6 +1086,7 @@
         // 2. Init & Routing
         async function init() {
             document.getElementById('year').innerText = new Date().getFullYear();
+            await validateStudentSession();
             setupRouting();
             setupRealtimeListeners();
             checkAuth();
@@ -1108,22 +1108,51 @@
             }, 800);
         }
 
-        // Pages that require a registered and signed-in BHUMI account.
-        const registrationRequiredPages = new Set(['blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources']);
+        const restrictedPages = ['monitor', 'blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources'];
+
+        function canAccessProtectedContent() {
+            return !!currentUser && (
+                currentUser.role === 'SA' ||
+                currentUser.role === 'CORE' ||
+                (currentUser.role === 'STUDENT' && currentUser.approved === true)
+            );
+        }
+
+        async function validateStudentSession() {
+            if (!currentUser || currentUser.role !== 'STUDENT') return;
+            try {
+                const studentSnap = await db.collection('students').where('email', '==', currentUser.email).limit(1).get();
+                if (studentSnap.empty) throw new Error('Student account not found.');
+                const studentData = studentSnap.docs[0].data();
+                if (studentData.status !== 'approved') {
+                    sessionStorage.removeItem('bhumi_user');
+                    currentUser = null;
+                    sessionStorage.setItem('bhumi_access_notice', studentData.status === 'rejected'
+                        ? 'Your registration was not approved. Please contact the Super Admin.'
+                        : 'Your account is awaiting Super Admin approval.');
+                    return;
+                }
+                currentUser = { email: studentData.email, role: 'STUDENT', name: studentData.name || currentUser.name, approved: true };
+                sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
+            } catch (e) {
+                console.error('Student approval check failed:', e);
+                sessionStorage.removeItem('bhumi_user');
+                currentUser = null;
+                sessionStorage.setItem('bhumi_access_notice', 'Could not verify your approval. Please sign in again later.');
+            }
+        }
 
         function navigateTo(pageId) {
-            // Block direct navigation, navbar links, mobile links, and homepage shortcuts.
-            if (registrationRequiredPages.has(pageId) && !currentUser) {
-                document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
-                document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
-                document.getElementById('page-home')?.classList.remove('hidden');
-                document.getElementById('nav-home')?.classList.add('active');
-                if (window.location.hash !== '#home') history.replaceState(null, '', '#home');
-                showToast('Please sign in or register to access this section.', 'info');
-                openModal('login-modal');
-                return false;
+            if (restrictedPages.includes(pageId) && !canAccessProtectedContent()) {
+                if (!currentUser) {
+                    showToast('Please register and get Super Admin approval to access this section.', 'info');
+                    openModal('login-modal');
+                } else {
+                    showToast('Your account must be approved by the Super Admin before accessing this section.', 'error');
+                }
+                if (window.location.hash !== '#home') window.location.hash = 'home';
+                return;
             }
-
             document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
             document.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
             const targetPage = document.getElementById(`page-${pageId}`);
@@ -1134,7 +1163,6 @@
             const targetNav = document.getElementById(`nav-${pageId}`);
             if(targetNav) targetNav.classList.add('active');
             window.location.hash = pageId;
-            return true;
         }
 
         function toggleMobileNav() {
@@ -1173,17 +1201,17 @@
                 const stuSnap = await db.collection('students').where('email', '==', email).where('pass', '==', pass).get();
                 if(!stuSnap.empty) {
                     const studentData = stuSnap.docs[0].data();
-                    if (studentData.status === 'pending') {
-                        err.innerText = 'Your registration is awaiting Super Admin approval. Please try again later.';
-                        err.classList.remove('hidden');
-                        return;
-                    }
                     if (studentData.status === 'rejected') {
-                        err.innerText = 'Your registration was not approved. Please contact the BHUMI Super Admin.';
+                        err.innerText = 'Your registration was not approved. Please contact the Super Admin.';
                         err.classList.remove('hidden');
                         return;
                     }
-                    saveSession(studentData.email, 'STUDENT', studentData.name);
+                    if (studentData.status !== 'approved') {
+                        err.innerText = 'Your account is pending Super Admin approval. You can sign in after approval.';
+                        err.classList.remove('hidden');
+                        return;
+                    }
+                    saveSession(studentData.email, 'STUDENT', studentData.name, true);
                     return;
                 }
                 err.innerText = "Invalid credentials. Please verify your email & password.";
@@ -1233,10 +1261,10 @@
                 // Send welcome email only after the student record is saved successfully.
                 try {
                     await sendBhumiWelcomeEmail(name, email);
-                    showToast('Registration submitted! Your account is pending Super Admin approval.', 'success');
+                    showToast('Registration submitted! Welcome email sent. Your account is pending Super Admin approval.', 'success');
                 } catch (emailError) {
                     console.error('Bhumi welcome email failed:', emailError);
-                    showToast('Registration submitted for Super Admin approval, but the welcome email could not be sent.', 'error');
+                    showToast('Registration submitted, but welcome email could not be sent. Your account is pending Super Admin approval.', 'error');
                 }
 
                 closeModal('signup-modal');
@@ -1244,20 +1272,25 @@
                 if (notificationPermission === 'granted') {
                     showRegistrationBrowserNotification(name);
                 }
-                showToast('Registration submitted. Please wait for Super Admin approval before logging in.', 'success');
+                showToast('Registration received. Please wait for Super Admin approval before signing in.', 'info');
             } catch(e) {
                 showToast("Registration error: " + e.message, 'error');
             }
         }
 
-        function saveSession(email, role, name) {
-            currentUser = { email, role, name: name || email };
+        function saveSession(email, role, name, approved = false) {
+            currentUser = { email, role, name: name || email, ...(role === 'STUDENT' ? { approved } : {}) };
             sessionStorage.setItem('bhumi_user', JSON.stringify(currentUser));
             showToast(`Welcome, ${currentUser.name}!`, 'success');
             setTimeout(() => location.reload(), 600);
         }
 
         function checkAuth() {
+            const accessNotice = sessionStorage.getItem('bhumi_access_notice');
+            if (accessNotice) {
+                sessionStorage.removeItem('bhumi_access_notice');
+                setTimeout(() => showToast(accessNotice, 'info'), 500);
+            }
             const btnDiv = document.getElementById('auth-buttons');
             if(currentUser) {
                 btnDiv.innerHTML = `
@@ -1332,7 +1365,7 @@
             });
 
             // RESTRICTED STUDENT ROSTER SYNC (Super Admin Command Center)
-            db.collection('students').orderBy('createdAt', 'desc').onSnapshot(snap => {
+            if (currentUser && currentUser.role === 'SA') db.collection('students').orderBy('createdAt', 'desc').onSnapshot(snap => {
                 const tbody = document.getElementById('admin-student-tbody');
                 const badge = document.getElementById('admin-student-count-badge');
                 registeredStudentsList = [];
@@ -1340,7 +1373,7 @@
                 
                 badge.innerText = `${snap.size} Registered Students`;
                 if(snap.empty) {
-                    tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-sepia/40">No student registrations recorded yet.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-sepia/40">No student registrations recorded yet.</td></tr>`;
                     return;
                 }
 
@@ -1349,6 +1382,12 @@
                     const id = doc.id;
                     registeredStudentsList.push({ id, ...s });
 
+                    const approvalStatus = s.status || 'pending';
+                    const approvalBadge = approvalStatus === 'approved'
+                        ? '<span class="text-green-400 font-bold">APPROVED</span>'
+                        : approvalStatus === 'rejected'
+                            ? '<span class="text-red-400 font-bold">REJECTED</span>'
+                            : '<span class="text-amber-400 font-bold">PENDING</span>';
                     tbody.innerHTML += `
                         <tr class="hover:bg-white/5 transition">
                             <td class="p-3.5 font-bold text-white whitespace-nowrap">${s.name || 'N/A'}</td>
@@ -1357,15 +1396,44 @@
                             <td class="p-3.5 whitespace-nowrap">${s.deptRoll || 'N/A'}</td>
                             <td class="p-3.5 whitespace-nowrap">${s.course || 'N/A'}</td>
                             <td class="p-3.5 whitespace-nowrap"><span class="bg-white/10 px-2 py-0.5 rounded text-[10px] text-white">${s.academicYear || 'N/A'}</span></td>
-                            <td class="p-3.5 whitespace-nowrap"><span class="px-2 py-1 rounded text-[10px] ${s.status === 'pending' ? 'bg-amber-500/20 text-amber-300' : s.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'}">${s.status || 'approved'}</span></td>
                             <td class="p-3.5 text-center whitespace-nowrap">
-                                ${s.status === 'pending' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="text-emerald-400 hover:text-emerald-300 px-1" title="Approve"><i class="fa-solid fa-check"></i></button><button onclick="updateStudentApproval('${id}', 'rejected')" class="text-amber-400 hover:text-amber-300 px-1" title="Reject"><i class="fa-solid fa-ban"></i></button>` : ''}
+                                <div class="mb-2">${approvalBadge}</div>
+                                ${approvalStatus !== 'approved' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-green-700 hover:bg-green-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">APPROVE</button>` : ''}
+                                ${approvalStatus !== 'rejected' ? `<button onclick="updateStudentApproval('${id}', 'rejected')" class="bg-red-800 hover:bg-red-700 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">REJECT</button>` : ''}
                                 <button onclick="deleteStudentRecord('${id}')" class="text-red-400 hover:text-red-300 p-1" title="Delete Profile"><i class="fa-solid fa-trash"></i></button>
                             </td>
                         </tr>
                     `;
                 });
             });
+
+            // Council Roster
+            db.collection('council').onSnapshot(snap => {
+                const facContainer = document.getElementById('faculty-container');
+                const stuContainer = document.getElementById('student-council-container');
+                const adminList = document.getElementById('admin-member-list');
+                facContainer.innerHTML = ''; stuContainer.innerHTML = ''; adminList.innerHTML = '';
+                snap.forEach(doc => {
+                    const m = doc.data();
+                    const card = `
+                        <div class="text-center group">
+                            <img src="${m.img}" class="w-32 h-32 object-cover rounded-full border-4 border-white/5 group-hover:border-[#e88010] transition-all mx-auto shadow-2xl">
+                            <h4 class="mt-4 font-bold text-sm text-white">${m.name}</h4>
+                            <p class="text-[10px] uppercase text-[#e88010] font-bold tracking-widest mt-1">${m.pos}</p>
+                        </div>
+                    `;
+                    if(m.role === 'faculty') facContainer.innerHTML += card; else stuContainer.innerHTML += card;
+                    adminList.innerHTML += `
+                        <div class="flex justify-between items-center bg-black/40 p-3 rounded-lg border border-white/5 mb-2">
+                            <div><p class="text-xs font-bold text-white">${m.name}</p><span class="text-[9px] text-[#e88010] uppercase">${m.role} • ${m.pos}</span></div>
+                            <button onclick="deleteMember('${doc.id}')" class="text-red-400 hover:text-red-300 text-xs px-2 py-1"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                });
+            });
+
+            // Protected academic content is only loaded for approved students, Core Members, and Super Admin.
+            if (!canAccessProtectedContent()) return;
 
             // Academic Resources Sync
             db.collection('resources').orderBy('createdAt', 'desc').onSnapshot(snap => {
@@ -1424,30 +1492,7 @@
                 });
             });
 
-            // Council Roster
-            db.collection('council').onSnapshot(snap => {
-                const facContainer = document.getElementById('faculty-container');
-                const stuContainer = document.getElementById('student-council-container');
-                const adminList = document.getElementById('admin-member-list');
-                facContainer.innerHTML = ''; stuContainer.innerHTML = ''; adminList.innerHTML = '';
-                snap.forEach(doc => {
-                    const m = doc.data();
-                    const card = `
-                        <div class="text-center group">
-                            <img src="${m.img}" class="w-32 h-32 object-cover rounded-full border-4 border-white/5 group-hover:border-[#e88010] transition-all mx-auto shadow-2xl">
-                            <h4 class="mt-4 font-bold text-sm text-white">${m.name}</h4>
-                            <p class="text-[10px] uppercase text-[#e88010] font-bold tracking-widest mt-1">${m.pos}</p>
-                        </div>
-                    `;
-                    if(m.role === 'faculty') facContainer.innerHTML += card; else stuContainer.innerHTML += card;
-                    adminList.innerHTML += `
-                        <div class="flex justify-between items-center bg-black/40 p-3 rounded-lg border border-white/5 mb-2">
-                            <div><p class="text-xs font-bold text-white">${m.name}</p><span class="text-[9px] text-[#e88010] uppercase">${m.role} • ${m.pos}</span></div>
-                            <button onclick="deleteMember('${doc.id}')" class="text-red-400 hover:text-red-300 text-xs px-2 py-1"><i class="fa-solid fa-trash"></i></button>
-                        </div>
-                    `;
-                });
-            });
+
 
             // Blogs Sync
             db.collection('blogs').orderBy('createdAt', 'desc').onSnapshot(snap => {
@@ -1686,17 +1731,26 @@
         }
 
         async function updateStudentApproval(id, status) {
-            if (!currentUser || currentUser.role !== 'SA') return showToast('Only Super Admin can approve registrations.', 'error');
-            const action = status === 'approved' ? 'approve' : 'reject';
-            if (!confirm(`Are you sure you want to ${action} this student registration?`)) return;
+            if (!currentUser || currentUser.role !== 'SA') {
+                return showToast('Only the Super Admin can approve or reject students.', 'error');
+            }
+            if (!['approved', 'rejected'].includes(status)) return;
+            const confirmation = status === 'approved'
+                ? 'Approve this student? They will be able to access protected sections.'
+                : 'Reject this student registration?';
+            if (!confirm(confirmation)) return;
             try {
-                await db.collection('students').doc(id).update({ status, reviewedAt: new Date(), reviewedBy: currentUser.email });
-                showToast(status === 'approved' ? 'Student registration approved.' : 'Student registration rejected.', 'success');
-            } catch (e) { showToast('Could not update approval: ' + e.message, 'error'); }
+                await db.collection('students').doc(id).update({
+                    status,
+                    approvalUpdatedAt: new Date()
+                });
+                showToast(status === 'approved' ? 'Student approved successfully.' : 'Student registration rejected.', 'success');
+            } catch (e) {
+                showToast('Could not update approval: ' + e.message, 'error');
+            }
         }
 
         function deleteStudentRecord(id) {
-            if (!currentUser || currentUser.role !== 'SA') return showToast('Only Super Admin can delete student records.', 'error');
             if(confirm("Are you sure you want to permanently delete this student record?")) {
                 db.collection('students').doc(id).delete();
                 showToast("Student profile removed.", "info");
