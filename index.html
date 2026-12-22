@@ -1964,21 +1964,6 @@
             }
         }
 
-        async function sendBhumiEventEmail(student, eventDetails) {
-            if (!window.emailjs) {
-                throw new Error('EmailJS did not load.');
-            }
-            return emailjs.send('service_67o25vb', 'template_2dfbeon', {
-                to_email: student.email,
-                student_name: student.name || 'Student',
-                event_name: eventDetails.title,
-                event_date: eventDetails.date,
-                event_time: 'Not specified',
-                event_venue: eventDetails.loc || 'To be announced',
-                event_description: eventDetails.desc || 'Please visit the BHUMI website for details.'
-            });
-        }
-
         async function submitEvent() {
             const title = document.getElementById('evt-title').value.trim();
             const date = document.getElementById('evt-date').value;
@@ -1995,32 +1980,7 @@
                 document.getElementById('evt-desc').value = '';
                 document.getElementById('evt-gform').value = '';
 
-                showToast('Event created. Sending announcement emails...', 'success');
-                try {
-                    emailjs.init({ publicKey: 'c4UvNMPny3lIfVzIC' });
-                    const studentsSnapshot = await db.collection('students').get();
-                    let sentCount = 0;
-                    let failedCount = 0;
-                    for (const studentDoc of studentsSnapshot.docs) {
-                        const student = studentDoc.data();
-                        if (!student.email) continue;
-                        try {
-                            await sendBhumiEventEmail(student, { title, date, loc, desc });
-                            sentCount++;
-                        } catch (emailError) {
-                            failedCount++;
-                            console.error('Event announcement email failed for a student:', student.email, emailError);
-                        }
-                    }
-                    if (failedCount === 0) {
-                        showToast(`Event created! Announcement sent to ${sentCount} student(s).`, 'success');
-                    } else {
-                        showToast(`Event created. ${sentCount} email(s) sent; ${failedCount} failed. Check EmailJS settings/quota.`, 'error');
-                    }
-                } catch (emailBatchError) {
-                    console.error('Event announcement process failed:', emailBatchError);
-                    showToast('Event created, but announcement emails could not be sent. Check EmailJS settings and Firestore access.', 'error');
-                }
+                showToast('Event created successfully!', 'success');
             } catch(e) {
                 console.error('Event creation failed:', e);
                 showToast('Event could not be created: ' + e.message, 'error');
