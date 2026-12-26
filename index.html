@@ -775,6 +775,19 @@
                 </div>
             </div>
 
+            <!-- SECTION 1B: MEMBER PAGE ACCESS CONTROL -->
+            <div class="glass-card p-8 space-y-6 border border-[#e88010]/40 shadow-2xl">
+                <div class="border-b border-white/10 pb-4">
+                    <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase"><i class="fa-solid fa-lock-open mr-2"></i> 1B. Member Page Access Control</h3>
+                    <p class="text-xs text-sepia/60 mt-1">Control which restricted pages approved students and Core Members can open. Super Admin always retains access.</p>
+                </div>
+                <div id="page-access-controls" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="savePageAccessSettings()" id="save-page-access-btn" class="btn-orange px-6 py-3 rounded-lg text-xs font-bold uppercase tracking-widest"><i class="fa-solid fa-shield-halved mr-2"></i> Save Page Access</button>
+                    <span class="text-[10px] text-sepia/50">Changes apply across the website after saving.</span>
+                </div>
+            </div>
+
             <!-- SECTION 2: UNIVERSAL SOCIAL MEDIA LINKS -->
             <div class="glass-card p-8 space-y-6 border border-white/10">
                 <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-share-nodes mr-2"></i> 2. Universal Social Media & Contact Links (Footer)</h3>
@@ -1093,6 +1106,7 @@
             setupRealtimeListeners();
             watchRememberedStudentApproval();
             checkAuth();
+            renderPageAccessControls();
             addQuizQuestionField();
             
             // KEYBOARD SHORTCUT: Ctrl + Shift + S to open Admin Panel
@@ -1112,6 +1126,9 @@
         }
 
         const restrictedPages = ['monitor', 'blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources'];
+        const restrictedPageLabels = { monitor: 'World Monitor', blogs: 'Blogs', quizzes: 'Quizzes', polls: 'Polls', gallery: 'Gallery', events: 'Events', resources: 'Resources' };
+        // Existing access remains enabled by default until the Super Admin changes it.
+        let pageAccessSettings = Object.fromEntries(restrictedPages.map(page => [page, true]));
 
         function canAccessProtectedContent() {
             return !!currentUser && (
@@ -1119,6 +1136,48 @@
                 currentUser.role === 'CORE' ||
                 (currentUser.role === 'STUDENT' && currentUser.approved === true)
             );
+        }
+
+        function canAccessPage(pageId) {
+            if (!restrictedPages.includes(pageId)) return true;
+            if (currentUser && currentUser.role === 'SA') return true;
+            return canAccessProtectedContent() && pageAccessSettings[pageId] !== false;
+        }
+
+        function renderPageAccessControls() {
+            const container = document.getElementById('page-access-controls');
+            if (!container) return;
+            container.innerHTML = restrictedPages.map(page => `
+                <label class="flex items-center justify-between gap-3 bg-black/40 border border-white/10 rounded-lg p-4 cursor-pointer">
+                    <span><span class="block text-sm font-bold text-white">${restrictedPageLabels[page]}</span><span class="block text-[10px] text-sepia/50 mt-1">Allow approved members</span></span>
+                    <input type="checkbox" class="w-5 h-5 accent-[#e88010]" data-page-access="${page}" ${pageAccessSettings[page] !== false ? 'checked' : ''}>
+                </label>
+            `).join('');
+        }
+
+        async function savePageAccessSettings() {
+            if (!currentUser || currentUser.role !== 'SA') return showToast('Only the Super Admin can change page access.', 'error');
+            const btn = document.getElementById('save-page-access-btn');
+            const original = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerText = 'SAVING...';
+            try {
+                const nextSettings = {};
+                restrictedPages.forEach(page => {
+                    const control = document.querySelector(`[data-page-access="${page}"]`);
+                    nextSettings[page] = !!control?.checked;
+                });
+                await db.collection('site_config').doc('main').set({ pageAccessSettings: nextSettings, pageAccessUpdatedAt: new Date() }, { merge: true });
+                pageAccessSettings = nextSettings;
+                renderPageAccessControls();
+                if (restrictedPages.includes(window.location.hash.replace('#', '')) && !canAccessPage(window.location.hash.replace('#', ''))) navigateTo('home');
+                showToast('Member page access settings saved successfully.', 'success');
+            } catch (e) {
+                showToast('Could not save page access: ' + e.message, 'error');
+            } finally {
+                btn.innerHTML = original;
+                btn.disabled = false;
+            }
         }
 
         async function validateStudentSession() {
@@ -1178,8 +1237,10 @@
         }
 
         function navigateTo(pageId) {
-            if (restrictedPages.includes(pageId) && !canAccessProtectedContent()) {
-                if (!currentUser) {
+            if (restrictedPages.includes(pageId) && !canAccessPage(pageId)) {
+                if (currentUser && currentUser.role !== 'SA' && pageAccessSettings[pageId] === false) {
+                    showToast('This page is currently disabled for members by the Super Admin.', 'info');
+                } else if (!currentUser) {
                     showToast('Please register and get Super Admin approval to access this section.', 'info');
                     openModal('login-modal');
                 } else {
@@ -1297,14 +1358,8 @@
                 localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, email);
                 watchRememberedStudentApproval();
 
-                // Send welcome email only after the student record is saved successfully.
-                try {
-                    await sendBhumiWelcomeEmail(name, email);
-                    showToast('Registration submitted! Welcome email sent. Your account is pending Super Admin approval.', 'success');
-                } catch (emailError) {
-                    console.error('Bhumi welcome email failed:', emailError);
-                    showToast('Registration submitted, but welcome email could not be sent. Your account is pending Super Admin approval.', 'error');
-                }
+                // Do not send the student's welcome/approval email before Super Admin approval.
+                showToast('Registration submitted. The student email will be sent only after Super Admin approval.', 'success');
 
                 closeModal('signup-modal');
                 const notificationPermission = await notificationPermissionPromise;
@@ -1371,6 +1426,14 @@
                     if(d.siteName) {
                         document.getElementById('navbar-brand-name').innerText = d.siteName;
                         document.getElementById('footer-brand-title').innerText = d.siteName;
+                    }
+                    if (d.pageAccessSettings && typeof d.pageAccessSettings === 'object') {
+                        pageAccessSettings = { ...pageAccessSettings, ...d.pageAccessSettings };
+                        renderPageAccessControls();
+                        const activePage = window.location.hash.replace('#', '');
+                        if (restrictedPages.includes(activePage) && !canAccessPage(activePage)) navigateTo('home');
+                    } else {
+                        renderPageAccessControls();
                     }
                     if(d.siteLogo) document.getElementById('navbar-logo-container').innerHTML = `<img src="${d.siteLogo}" class="w-10 h-10 rounded-full object-cover border border-[#e88010] shadow-lg group-hover:scale-105 transition-transform">`;
                     if(d.heroBadge) document.getElementById('hero-badge').innerText = d.heroBadge;
@@ -1785,11 +1848,25 @@
                 : 'Reject this student registration?';
             if (!confirm(confirmation)) return;
             try {
-                await db.collection('students').doc(id).update({
+                const studentRef = db.collection('students').doc(id);
+                const studentSnap = await studentRef.get();
+                if (!studentSnap.exists) throw new Error('Student record not found.');
+                const studentData = studentSnap.data();
+                await studentRef.update({
                     status,
                     approvalUpdatedAt: new Date()
                 });
-                showToast(status === 'approved' ? 'Student approved successfully.' : 'Student registration rejected.', 'success');
+                if (status === 'approved') {
+                    try {
+                        await sendBhumiWelcomeEmail(studentData.name || 'Student', studentData.email);
+                        showToast('Student approved. Approval email sent to ' + studentData.email + '.', 'success');
+                    } catch (emailError) {
+                        console.error('Approval email failed:', emailError);
+                        showToast('Student approved, but approval email could not be sent: ' + emailError.message, 'error');
+                    }
+                } else {
+                    showToast('Student registration rejected.', 'success');
+                }
             } catch (e) {
                 showToast('Could not update approval: ' + e.message, 'error');
             }
