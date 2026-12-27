@@ -775,17 +775,33 @@
                 </div>
             </div>
 
-            <!-- SECTION 1B: MEMBER PAGE ACCESS CONTROL -->
-            <div class="glass-card p-8 space-y-6 border border-[#e88010]/40 shadow-2xl">
+            <!-- SECTION: VISITOR PAGE ACCESS CONTROL -->
+            <div class="glass-card p-8 space-y-6 border border-[#e88010]/40">
                 <div class="border-b border-white/10 pb-4">
-                    <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase"><i class="fa-solid fa-lock-open mr-2"></i> 1B. Member Page Access Control</h3>
-                    <p class="text-xs text-sepia/60 mt-1">Control which restricted pages approved students and Core Members can open. Super Admin always retains access.</p>
+                    <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase"><i class="fa-solid fa-lock-open mr-2"></i> Visitor Page Access Control</h3>
+                    <p class="text-xs text-sepia/60 mt-2">Allow visitors to open selected sections without student registration. Turn a page off to require an approved student, Core Member, or Super Admin login.</p>
                 </div>
-                <div id="page-access-controls" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-                <div class="flex flex-wrap items-center gap-3">
-                    <button onclick="savePageAccessSettings()" id="save-page-access-btn" class="btn-orange px-6 py-3 rounded-lg text-xs font-bold uppercase tracking-widest"><i class="fa-solid fa-shield-halved mr-2"></i> Save Page Access</button>
-                    <span class="text-[10px] text-sepia/50">Changes apply across the website after saving.</span>
+                <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-monitor" type="checkbox" class="accent-[#e88010]"> <span>Monitor</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-blogs" type="checkbox" class="accent-[#e88010]"> <span>Blogs</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-quizzes" type="checkbox" class="accent-[#e88010]"> <span>Quizzes</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-polls" type="checkbox" class="accent-[#e88010]"> <span>Polls</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-gallery" type="checkbox" class="accent-[#e88010]"> <span>Gallery</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-events" type="checkbox" class="accent-[#e88010]"> <span>Events</span></label>
+                    <label class="flex items-center gap-3 bg-black/40 border border-white/10 rounded-lg p-3"><input id="public-page-resources" type="checkbox" class="accent-[#e88010]"> <span>Resources</span></label>
                 </div>
+                <p class="text-[11px] text-amber-300/80">Unchecked = approval required. Checked = visitors can view that page.</p>
+            </div>
+
+            <!-- APPROVAL EMAIL SETTINGS -->
+            <div class="glass-card p-8 space-y-5 border border-white/10">
+                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-envelope mr-2"></i> Student Approval Email Notification</h3>
+                <p class="text-xs text-sepia/60">No email is sent at registration. After Super Admin approval, the student receives the welcome email and the Super Admin receives an approval notification.</p>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div><label class="block text-xs mb-2">Super Admin Notification Email</label><input id="cms-approval-email" type="email" value="superadmin@bhumi.com" placeholder="admin@yourdomain.com" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm"></div>
+                    <div><label class="block text-xs mb-2">EmailJS Approval Template ID</label><input id="cms-approval-template" type="text" placeholder="template_xxxxxxxxx" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm"></div>
+                </div>
+                <p class="text-[11px] text-amber-300/80">This template sends the approval notification to the Super Admin. The student's welcome email uses the existing BHUMI welcome template. Add the approval Template ID here and save.</p>
             </div>
 
             <!-- SECTION 2: UNIVERSAL SOCIAL MEDIA LINKS -->
@@ -1013,6 +1029,9 @@
         let currentUser = JSON.parse(sessionStorage.getItem('bhumi_user')) || null;
         const BHUMI_REMEMBERED_STUDENT_KEY = 'bhumi_remembered_student_email';
         let rememberedStudentUnsubscribe = null;
+        const protectedPageIds = ['monitor', 'blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources'];
+        let pageAccessSettings = Object.fromEntries(protectedPageIds.map(id => [id, false]));
+        let publicContentListenersStarted = false;
         
         let blogsCache = {};
         let quizzesCache = {};
@@ -1085,6 +1104,27 @@
             });
         }
 
+        // --- Super Admin approval email (sent only after approval) ---
+        async function sendStudentApprovalEmail(student) {
+            const adminEmail = (document.getElementById('cms-approval-email')?.value || 'superadmin@bhumi.com').trim();
+            const templateId = (document.getElementById('cms-approval-template')?.value || '').trim();
+            if (!window.emailjs || !templateId) {
+                console.warn('Approval email not sent: EmailJS approval template is not configured.');
+                showToast('Student approved, but approval email is not configured. Add the EmailJS template ID in Command Center.', 'error');
+                return false;
+            }
+            emailjs.init({ publicKey: 'c4UvNMPny3lIfVzIC' });
+            await emailjs.send('service_67o25vb', templateId, {
+                to_email: adminEmail,
+                student_name: student.name || 'Student',
+                student_email: student.email || '',
+                approval_status: 'APPROVED',
+                subject: 'BHUMI: Student registration approved',
+                message: `${student.name || 'A student'} (${student.email || ''}) has been approved and can now access BHUMI protected sections.`
+            });
+            return true;
+        }
+
         // --- Registration Browser Notification ---
         function showRegistrationBrowserNotification(name) {
             if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1106,7 +1146,6 @@
             setupRealtimeListeners();
             watchRememberedStudentApproval();
             checkAuth();
-            renderPageAccessControls();
             addQuizQuestionField();
             
             // KEYBOARD SHORTCUT: Ctrl + Shift + S to open Admin Panel
@@ -1125,10 +1164,9 @@
             }, 800);
         }
 
-        const restrictedPages = ['monitor', 'blogs', 'quizzes', 'polls', 'gallery', 'events', 'resources'];
-        const restrictedPageLabels = { monitor: 'World Monitor', blogs: 'Blogs', quizzes: 'Quizzes', polls: 'Polls', gallery: 'Gallery', events: 'Events', resources: 'Resources' };
-        // Existing access remains enabled by default until the Super Admin changes it.
-        let pageAccessSettings = Object.fromEntries(restrictedPages.map(page => [page, true]));
+        const restrictedPages = protectedPageIds;
+
+        function isPagePublic(pageId) { return pageAccessSettings[pageId] === true; }
 
         function canAccessProtectedContent() {
             return !!currentUser && (
@@ -1136,48 +1174,6 @@
                 currentUser.role === 'CORE' ||
                 (currentUser.role === 'STUDENT' && currentUser.approved === true)
             );
-        }
-
-        function canAccessPage(pageId) {
-            if (!restrictedPages.includes(pageId)) return true;
-            if (currentUser && currentUser.role === 'SA') return true;
-            return canAccessProtectedContent() && pageAccessSettings[pageId] !== false;
-        }
-
-        function renderPageAccessControls() {
-            const container = document.getElementById('page-access-controls');
-            if (!container) return;
-            container.innerHTML = restrictedPages.map(page => `
-                <label class="flex items-center justify-between gap-3 bg-black/40 border border-white/10 rounded-lg p-4 cursor-pointer">
-                    <span><span class="block text-sm font-bold text-white">${restrictedPageLabels[page]}</span><span class="block text-[10px] text-sepia/50 mt-1">Allow approved members</span></span>
-                    <input type="checkbox" class="w-5 h-5 accent-[#e88010]" data-page-access="${page}" ${pageAccessSettings[page] !== false ? 'checked' : ''}>
-                </label>
-            `).join('');
-        }
-
-        async function savePageAccessSettings() {
-            if (!currentUser || currentUser.role !== 'SA') return showToast('Only the Super Admin can change page access.', 'error');
-            const btn = document.getElementById('save-page-access-btn');
-            const original = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerText = 'SAVING...';
-            try {
-                const nextSettings = {};
-                restrictedPages.forEach(page => {
-                    const control = document.querySelector(`[data-page-access="${page}"]`);
-                    nextSettings[page] = !!control?.checked;
-                });
-                await db.collection('site_config').doc('main').set({ pageAccessSettings: nextSettings, pageAccessUpdatedAt: new Date() }, { merge: true });
-                pageAccessSettings = nextSettings;
-                renderPageAccessControls();
-                if (restrictedPages.includes(window.location.hash.replace('#', '')) && !canAccessPage(window.location.hash.replace('#', ''))) navigateTo('home');
-                showToast('Member page access settings saved successfully.', 'success');
-            } catch (e) {
-                showToast('Could not save page access: ' + e.message, 'error');
-            } finally {
-                btn.innerHTML = original;
-                btn.disabled = false;
-            }
         }
 
         async function validateStudentSession() {
@@ -1237,10 +1233,8 @@
         }
 
         function navigateTo(pageId) {
-            if (restrictedPages.includes(pageId) && !canAccessPage(pageId)) {
-                if (currentUser && currentUser.role !== 'SA' && pageAccessSettings[pageId] === false) {
-                    showToast('This page is currently disabled for members by the Super Admin.', 'info');
-                } else if (!currentUser) {
+            if (restrictedPages.includes(pageId) && !canAccessProtectedContent() && !isPagePublic(pageId)) {
+                if (!currentUser) {
                     showToast('Please register and get Super Admin approval to access this section.', 'info');
                     openModal('login-modal');
                 } else {
@@ -1358,8 +1352,8 @@
                 localStorage.setItem(BHUMI_REMEMBERED_STUDENT_KEY, email);
                 watchRememberedStudentApproval();
 
-                // Do not send the student's welcome/approval email before Super Admin approval.
-                showToast('Registration submitted. The student email will be sent only after Super Admin approval.', 'success');
+                // No email is sent at registration. The Super Admin is notified only after approval.
+                showToast('Registration submitted. No email sent yet; Super Admin approval is pending.', 'success');
 
                 closeModal('signup-modal');
                 const notificationPermission = await notificationPermissionPromise;
@@ -1423,17 +1417,25 @@
             db.collection('site_config').doc('main').onSnapshot(doc => {
                 if(doc.exists) {
                     const d = doc.data();
+                    if (d.pageAccess && typeof d.pageAccess === 'object') {
+                        pageAccessSettings = { ...Object.fromEntries(protectedPageIds.map(id => [id, false])), ...d.pageAccess };
+                        protectedPageIds.forEach(id => {
+                            const control = document.getElementById(`public-page-${id}`);
+                            if (control) control.checked = pageAccessSettings[id] === true;
+                        });
+                        // If at least one protected page is public, allow the existing public content feeds to populate.
+                        if (protectedPageIds.some(id => pageAccessSettings[id]) && !publicContentListenersStarted) {
+                            publicContentListenersStarted = true;
+                            setupPublicContentFeeds();
+                        }
+                    }
+                    const approvalEmailInput = document.getElementById('cms-approval-email');
+                    const approvalTemplateInput = document.getElementById('cms-approval-template');
+                    if (approvalEmailInput) approvalEmailInput.value = d.approvalAdminEmail || 'superadmin@bhumi.com';
+                    if (approvalTemplateInput) approvalTemplateInput.value = d.approvalEmailTemplateId || '';
                     if(d.siteName) {
                         document.getElementById('navbar-brand-name').innerText = d.siteName;
                         document.getElementById('footer-brand-title').innerText = d.siteName;
-                    }
-                    if (d.pageAccessSettings && typeof d.pageAccessSettings === 'object') {
-                        pageAccessSettings = { ...pageAccessSettings, ...d.pageAccessSettings };
-                        renderPageAccessControls();
-                        const activePage = window.location.hash.replace('#', '');
-                        if (restrictedPages.includes(activePage) && !canAccessPage(activePage)) navigateTo('home');
-                    } else {
-                        renderPageAccessControls();
                     }
                     if(d.siteLogo) document.getElementById('navbar-logo-container').innerHTML = `<img src="${d.siteLogo}" class="w-10 h-10 rounded-full object-cover border border-[#e88010] shadow-lg group-hover:scale-105 transition-transform">`;
                     if(d.heroBadge) document.getElementById('hero-badge').innerText = d.heroBadge;
@@ -1506,7 +1508,7 @@
                             <td class="p-3.5 whitespace-nowrap"><span class="bg-white/10 px-2 py-0.5 rounded text-[10px] text-white">${s.academicYear || 'N/A'}</span></td>
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <div class="mb-2">${approvalBadge}</div>
-                                ${approvalStatus !== 'approved' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-green-700 hover:bg-green-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">APPROVE</button>` : ''}
+                                ${approvalStatus !== 'approved' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-green-700 hover:bg-green-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">APPROVE</button>` : (!s.approvalWelcomeEmailSent ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-amber-700 hover:bg-amber-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">SEND WELCOME EMAIL</button>` : '')}
                                 ${approvalStatus !== 'rejected' ? `<button onclick="updateStudentApproval('${id}', 'rejected')" class="bg-red-800 hover:bg-red-700 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">REJECT</button>` : ''}
                                 <button onclick="deleteStudentRecord('${id}')" class="text-red-400 hover:text-red-300 p-1" title="Delete Profile"><i class="fa-solid fa-trash"></i></button>
                             </td>
@@ -1541,7 +1543,7 @@
             });
 
             // Protected academic content is only loaded for approved students, Core Members, and Super Admin.
-            if (!canAccessProtectedContent()) return;
+            if (!canAccessProtectedContent() && !protectedPageIds.some(id => isPagePublic(id))) return;
 
             // Academic Resources Sync
             db.collection('resources').orderBy('createdAt', 'desc').onSnapshot(snap => {
@@ -1838,37 +1840,60 @@
             showToast("Student roster exported to Excel (CSV) successfully!", "success");
         }
 
+        function setupPublicContentFeeds() {
+            // Reuse the existing page renderers/listeners by refreshing the page once when public access is enabled.
+            // The access checks in navigateTo still decide which individual pages visitors can open.
+            if (!canAccessProtectedContent() && protectedPageIds.some(id => isPagePublic(id))) {
+                setupRealtimeListeners();
+            }
+        }
+
         async function updateStudentApproval(id, status) {
             if (!currentUser || currentUser.role !== 'SA') {
                 return showToast('Only the Super Admin can approve or reject students.', 'error');
             }
             if (!['approved', 'rejected'].includes(status)) return;
-            const confirmation = status === 'approved'
-                ? 'Approve this student? They will be able to access protected sections.'
-                : 'Reject this student registration?';
-            if (!confirm(confirmation)) return;
+            const studentRef = db.collection('students').doc(id);
             try {
-                const studentRef = db.collection('students').doc(id);
-                const studentSnap = await studentRef.get();
-                if (!studentSnap.exists) throw new Error('Student record not found.');
-                const studentData = studentSnap.data();
-                await studentRef.update({
-                    status,
-                    approvalUpdatedAt: new Date()
-                });
+                const existingSnap = await studentRef.get();
+                if (!existingSnap.exists) throw new Error('Student record not found.');
+                const existingStudent = { id, ...existingSnap.data() };
+                const isRetry = status === 'approved' && existingStudent.status === 'approved';
+                const confirmation = status === 'approved'
+                    ? (isRetry ? 'Send the student welcome email again if it has not been sent?' : 'Approve this student? They will be able to access protected sections and receive the welcome email.')
+                    : 'Reject this student registration?';
+                if (!confirm(confirmation)) return;
+
+                if (!isRetry) {
+                    await studentRef.update({ status, approvalUpdatedAt: new Date() });
+                }
+
                 if (status === 'approved') {
-                    try {
-                        await sendBhumiWelcomeEmail(studentData.name || 'Student', studentData.email);
-                        showToast('Student approved. Approval email sent to ' + studentData.email + '.', 'success');
-                    } catch (emailError) {
-                        console.error('Approval email failed:', emailError);
-                        showToast('Student approved, but approval email could not be sent: ' + emailError.message, 'error');
+                    const approvedStudent = { ...existingStudent, status: 'approved' };
+                    let welcomeSent = approvedStudent.approvalWelcomeEmailSent === true;
+                    let adminNoticeSent = approvedStudent.approvalAdminNotificationSent === true;
+
+                    if (!welcomeSent) {
+                        await sendBhumiWelcomeEmail(approvedStudent.name || 'Student', approvedStudent.email);
+                        await studentRef.update({ approvalWelcomeEmailSent: true, approvalWelcomeEmailSentAt: new Date() });
+                        welcomeSent = true;
                     }
+                    if (!adminNoticeSent) {
+                        const adminEmailSent = await sendStudentApprovalEmail(approvedStudent);
+                        if (adminEmailSent) {
+                            await studentRef.update({ approvalAdminNotificationSent: true, approvalAdminNotificationSentAt: new Date() });
+                            adminNoticeSent = true;
+                        }
+                    }
+                    if (welcomeSent && adminNoticeSent) showToast('Student approved. Welcome email sent to student and notification sent to Super Admin.', 'success');
+                    else if (welcomeSent) showToast('Student approved and welcome email sent. Super Admin notification needs EmailJS setup.', 'info');
+                    else showToast('Student approved, but the welcome email could not be sent. Use SEND WELCOME EMAIL to retry.', 'error');
                 } else {
                     showToast('Student registration rejected.', 'success');
                 }
             } catch (e) {
-                showToast('Could not update approval: ' + e.message, 'error');
+                console.error('Student approval/email error:', e);
+                showToast('Approval saved, but an email may not have been sent: ' + e.message, 'error');
             }
         }
 
@@ -1904,8 +1929,12 @@
                     socialYoutube: document.getElementById('cms-social-youtube').value.trim(),
                     socialTwitter: document.getElementById('cms-social-twitter').value.trim(),
                     socialWhatsapp: document.getElementById('cms-social-whatsapp').value.trim(),
-                    socialEmail: document.getElementById('cms-social-email').value.trim()
+                    socialEmail: document.getElementById('cms-social-email').value.trim(),
+                    pageAccess: Object.fromEntries(protectedPageIds.map(id => [id, document.getElementById(`public-page-${id}`).checked])),
+                    approvalAdminEmail: document.getElementById('cms-approval-email').value.trim(),
+                    approvalEmailTemplateId: document.getElementById('cms-approval-template').value.trim()
                 };
+                pageAccessSettings = { ...pageAccessSettings, ...updateData.pageAccess };
 
                 const logoFileInput = document.getElementById('cms-logo-file');
                 if(logoFileInput.files && logoFileInput.files[0]) {
