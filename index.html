@@ -474,7 +474,7 @@
         <div class="glass p-8 rounded-2xl w-full max-w-md relative border border-white/10 shadow-2xl">
             <button onclick="closeModal('login-modal')" class="absolute top-4 right-4 text-sepia/50 hover:text-white"><i class="fa-solid fa-times text-xl"></i></button>
             <h3 class="text-2xl font-bold cinzel mb-1 text-center">Account Access</h3>
-            <p class="text-xs text-sepia/60 text-center mb-6">Enter Super Admin, Core Member, or Student credentials</p>
+            <p class="text-xs text-sepia/60 text-center mb-6">Enter Core Member or Student credentials</p>
             
             <div class="space-y-4">
                 <div>
@@ -793,17 +793,6 @@
                 <p class="text-[11px] text-amber-300/80">Unchecked = approval required. Checked = visitors can view that page.</p>
             </div>
 
-            <!-- APPROVAL EMAIL SETTINGS -->
-            <div class="glass-card p-8 space-y-5 border border-white/10">
-                <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-envelope mr-2"></i> Student Approval Email Notification</h3>
-                <p class="text-xs text-sepia/60">No email is sent at registration. After Super Admin approval, the student receives the welcome email and the Super Admin receives an approval notification.</p>
-                <div class="grid md:grid-cols-2 gap-4">
-                    <div><label class="block text-xs mb-2">Super Admin Notification Email</label><input id="cms-approval-email" type="email" value="superadmin@bhumi.com" placeholder="admin@yourdomain.com" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm"></div>
-                    <div><label class="block text-xs mb-2">EmailJS Approval Template ID</label><input id="cms-approval-template" type="text" placeholder="template_xxxxxxxxx" class="w-full bg-black/60 border border-white/10 p-3 rounded-lg text-sm"></div>
-                </div>
-                <p class="text-[11px] text-amber-300/80">This template sends the approval notification to the Super Admin. The student's welcome email uses the existing BHUMI welcome template. Add the approval Template ID here and save.</p>
-            </div>
-
             <!-- SECTION 2: UNIVERSAL SOCIAL MEDIA LINKS -->
             <div class="glass-card p-8 space-y-6 border border-white/10">
                 <h3 class="text-[#e88010] font-bold text-sm tracking-wider uppercase border-b border-white/10 pb-3"><i class="fa-solid fa-share-nodes mr-2"></i> 2. Universal Social Media & Contact Links (Footer)</h3>
@@ -1104,25 +1093,12 @@
             });
         }
 
-        // --- Super Admin approval email (sent only after approval) ---
-        async function sendStudentApprovalEmail(student) {
-            const adminEmail = (document.getElementById('cms-approval-email')?.value || 'superadmin@bhumi.com').trim();
-            const templateId = (document.getElementById('cms-approval-template')?.value || '').trim();
-            if (!window.emailjs || !templateId) {
-                console.warn('Approval email not sent: EmailJS approval template is not configured.');
-                showToast('Student approved, but approval email is not configured. Add the EmailJS template ID in Command Center.', 'error');
-                return false;
-            }
+        // --- Student Welcome Email (EmailJS) ---
+        async function sendBhumiWelcomeEmail(name, email) {
+            if (!window.emailjs) throw new Error('Email service did not load. Please refresh and try again.');
+            if (!email) throw new Error('Student email address is missing.');
             emailjs.init({ publicKey: 'c4UvNMPny3lIfVzIC' });
-            await emailjs.send('service_67o25vb', templateId, {
-                to_email: adminEmail,
-                student_name: student.name || 'Student',
-                student_email: student.email || '',
-                approval_status: 'APPROVED',
-                subject: 'BHUMI: Student registration approved',
-                message: `${student.name || 'A student'} (${student.email || ''}) has been approved and can now access BHUMI protected sections.`
-            });
-            return true;
+            return emailjs.send('service_67o25vb', 'template_t7hzrt3', { to_email: email, student_name: name });
         }
 
         // --- Registration Browser Notification ---
@@ -1429,10 +1405,6 @@
                             setupPublicContentFeeds();
                         }
                     }
-                    const approvalEmailInput = document.getElementById('cms-approval-email');
-                    const approvalTemplateInput = document.getElementById('cms-approval-template');
-                    if (approvalEmailInput) approvalEmailInput.value = d.approvalAdminEmail || 'superadmin@bhumi.com';
-                    if (approvalTemplateInput) approvalTemplateInput.value = d.approvalEmailTemplateId || '';
                     if(d.siteName) {
                         document.getElementById('navbar-brand-name').innerText = d.siteName;
                         document.getElementById('footer-brand-title').innerText = d.siteName;
@@ -1508,7 +1480,7 @@
                             <td class="p-3.5 whitespace-nowrap"><span class="bg-white/10 px-2 py-0.5 rounded text-[10px] text-white">${s.academicYear || 'N/A'}</span></td>
                             <td class="p-3.5 text-center whitespace-nowrap">
                                 <div class="mb-2">${approvalBadge}</div>
-                                ${approvalStatus !== 'approved' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-green-700 hover:bg-green-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">APPROVE</button>` : (!s.approvalWelcomeEmailSent ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-amber-700 hover:bg-amber-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">SEND WELCOME EMAIL</button>` : '')}
+                                ${approvalStatus !== 'approved' ? `<button onclick="updateStudentApproval('${id}', 'approved')" class="bg-green-700 hover:bg-green-600 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">APPROVE</button>` : ''}
                                 ${approvalStatus !== 'rejected' ? `<button onclick="updateStudentApproval('${id}', 'rejected')" class="bg-red-800 hover:bg-red-700 text-white px-2 py-1 rounded text-[10px] font-bold mr-1">REJECT</button>` : ''}
                                 <button onclick="deleteStudentRecord('${id}')" class="text-red-400 hover:text-red-300 p-1" title="Delete Profile"><i class="fa-solid fa-trash"></i></button>
                             </td>
@@ -1849,51 +1821,33 @@
         }
 
         async function updateStudentApproval(id, status) {
-            if (!currentUser || currentUser.role !== 'SA') {
-                return showToast('Only the Super Admin can approve or reject students.', 'error');
-            }
+            if (!currentUser || currentUser.role !== 'SA') return showToast('Only the Super Admin can approve or reject students.', 'error');
             if (!['approved', 'rejected'].includes(status)) return;
             const studentRef = db.collection('students').doc(id);
             try {
-                const existingSnap = await studentRef.get();
-                if (!existingSnap.exists) throw new Error('Student record not found.');
-                const existingStudent = { id, ...existingSnap.data() };
-                const isRetry = status === 'approved' && existingStudent.status === 'approved';
-                const confirmation = status === 'approved'
-                    ? (isRetry ? 'Send the student welcome email again if it has not been sent?' : 'Approve this student? They will be able to access protected sections and receive the welcome email.')
-                    : 'Reject this student registration?';
-                if (!confirm(confirmation)) return;
-
-                if (!isRetry) {
-                    await studentRef.update({ status, approvalUpdatedAt: new Date() });
-                }
-
+                const snap = await studentRef.get();
+                if (!snap.exists) throw new Error('Student record not found.');
+                const student = { id, ...snap.data() };
+                if (student.status === status) return;
+                const prompt = status === 'approved' ? 'Approve this student? Their welcome email will be sent automatically.' : 'Reject this student registration?';
+                if (!confirm(prompt)) return;
+                await studentRef.update({ status, approvalUpdatedAt: new Date() });
                 if (status === 'approved') {
-                    const approvedStudent = { ...existingStudent, status: 'approved' };
-                    let welcomeSent = approvedStudent.approvalWelcomeEmailSent === true;
-                    let adminNoticeSent = approvedStudent.approvalAdminNotificationSent === true;
-
-                    if (!welcomeSent) {
-                        await sendBhumiWelcomeEmail(approvedStudent.name || 'Student', approvedStudent.email);
-                        await studentRef.update({ approvalWelcomeEmailSent: true, approvalWelcomeEmailSentAt: new Date() });
-                        welcomeSent = true;
-                    }
-                    if (!adminNoticeSent) {
-                        const adminEmailSent = await sendStudentApprovalEmail(approvedStudent);
-                        if (adminEmailSent) {
-                            await studentRef.update({ approvalAdminNotificationSent: true, approvalAdminNotificationSentAt: new Date() });
-                            adminNoticeSent = true;
+                    try {
+                        if (student.approvalWelcomeEmailSent !== true) {
+                            await sendBhumiWelcomeEmail(student.name || 'Student', student.email);
+                            await studentRef.update({ approvalWelcomeEmailSent: true, approvalWelcomeEmailSentAt: new Date() });
                         }
+                        showToast('Student approved and welcome email sent automatically.', 'success');
+                    } catch (emailError) {
+                        console.error('BHUMI welcome email error:', emailError);
+                        await studentRef.update({ approvalWelcomeEmailError: emailError.message || 'Email could not be sent' });
+                        showToast('Student approved, but welcome email could not be sent: ' + (emailError.message || 'Email error'), 'error');
                     }
-                    if (welcomeSent && adminNoticeSent) showToast('Student approved. Welcome email sent to student and notification sent to Super Admin.', 'success');
-                    else if (welcomeSent) showToast('Student approved and welcome email sent. Super Admin notification needs EmailJS setup.', 'info');
-                    else showToast('Student approved, but the welcome email could not be sent. Use SEND WELCOME EMAIL to retry.', 'error');
-                } else {
-                    showToast('Student registration rejected.', 'success');
-                }
+                } else showToast('Student registration rejected.', 'success');
             } catch (e) {
-                console.error('Student approval/email error:', e);
-                showToast('Approval saved, but an email may not have been sent: ' + e.message, 'error');
+                console.error('Student approval error:', e);
+                showToast('Could not update student approval: ' + e.message, 'error');
             }
         }
 
@@ -1930,9 +1884,7 @@
                     socialTwitter: document.getElementById('cms-social-twitter').value.trim(),
                     socialWhatsapp: document.getElementById('cms-social-whatsapp').value.trim(),
                     socialEmail: document.getElementById('cms-social-email').value.trim(),
-                    pageAccess: Object.fromEntries(protectedPageIds.map(id => [id, document.getElementById(`public-page-${id}`).checked])),
-                    approvalAdminEmail: document.getElementById('cms-approval-email').value.trim(),
-                    approvalEmailTemplateId: document.getElementById('cms-approval-template').value.trim()
+                    pageAccess: Object.fromEntries(protectedPageIds.map(id => [id, document.getElementById(`public-page-${id}`).checked]))
                 };
                 pageAccessSettings = { ...pageAccessSettings, ...updateData.pageAccess };
 
